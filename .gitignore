@@ -1,0 +1,29 @@
+# ---- Backend (.NET) ----
+backend/**/bin/
+backend/**/obj/
+backend/**/*.user
+backend/**/appsettings.Development.json
+*.out.log
+*.err.log
+
+# ---- Frontend (Node) ----
+frontend/node_modules/
+frontend/dist/
+
+# ---- Worker (Python) ----
+__pycache__/
+*.pyc
+worker/.env
+worker/local_index.json
+.venv/
+venv/
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ---- Secrets ----
+*.env
+!.env.example
