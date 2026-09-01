@@ -18,14 +18,18 @@ namespace MediDocs.API.Controllers
             _db = db;
         }
 
+        // Audit trail scoped to the caller's facility (admins see system events too).
         [HttpGet("trail")]
         public ActionResult Trail([FromQuery] string? from, [FromQuery] string? to)
         {
             try
             {
+                var (callerId, facilityId, role, _, _) = RequestContext.GetCaller(HttpContext);
                 DateTime? fd = DateTime.TryParse(from, out var f) ? f : null;
                 DateTime? td = DateTime.TryParse(to, out var t) ? t : null;
-                var dt = _db.GetAuditTrail(fd, td);
+                // Admins see the whole trail; other roles only their facility's.
+                long scope = RequestContext.IsAdmin(role) ? 0 : facilityId;
+                var dt = _db.GetAuditTrail(fd, td, scope);
                 return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
             }
             catch (Exception ex) { _logger.LogError("Audit Trail: " + ex.Message); return ServerError(); }

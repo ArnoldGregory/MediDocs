@@ -6,6 +6,12 @@ backend/**/appsettings.Development.json
 *.out.log
 *.err.log
 
+# ---- IDE / build artifacts ----
+.vs/
+
+# ---- Runtime uploads (localhost document store) ----
+backend/**/wwwroot/uploads/
+
 # ---- Frontend (Node) ----
 frontend/node_modules/
 frontend/dist/

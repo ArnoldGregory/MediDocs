@@ -50,11 +50,17 @@ samples/                  Sample intake PDF for live demo
 
 ### 1) Database
 
-Create the database and deploy the schema (+ seed data):
+Create the database, all tables, the 36 stored procedures and seed data in one
+shot. `database/schema.sql` is the **single source of truth** — the API never
+creates tables or procedures at runtime (it only calls stored procedures):
 
 ```bash
 mysql -u root -p < database/schema.sql
 ```
+
+The split `database/auth_spine.sql` and `database/business_spine.sql` files hold
+the same auth/business procedures grouped for reference; they are **not** needed
+for a fresh deploy (`schema.sql` is complete).
 
 ### 2) Backend connection string
 
@@ -100,7 +106,20 @@ Open `http://localhost:3000`. The Vite dev server proxies `/api` to `http://loca
 
 ## Demo walkthrough
 
-1. Log in (demo auth accepts any username/password; a JWT is issued).
+1. **Log in** with a seeded demo user (two-step OTP login: password → OTP):
+
+   | Role  | Username (email)      | Password         |
+   |-------|-----------------------|------------------|
+   | Admin | `admin@medidocs.local`  | `MediDocs2026!`  |
+   | Doctor| `doctor@medidocs.local` | `MediDocs2026!`  |
+   | Clerk | `clerk@medidocs.local`  | `MediDocs2026!`  |
+
+   In the demo the OTP is returned inline in the login response, so you can
+   complete verification without a real MFA provider. The sidebar is driven by
+   the `/api/menus` endpoint, which returns only what that role's `menu_access`
+   allows (Admin: Ingestion, Patients, Smart Search, Audit Trail; Doctor:
+   Ingestion, Patients, Smart Search; Clerk: Ingestion, Patients).
+
 2. Upload `samples/jane_wanjiku_sample.pdf`. The API saves the doc as `Pending`.
 3. The background service forwards it to the worker, which OCRs it and extracts structured fields, upserts a vector, then the API persists the patient + encounter and marks the doc `Completed`.
 4. **Audit** page shows the document lifecycle (`Pending → Processing → Completed`) with a full audit trail.

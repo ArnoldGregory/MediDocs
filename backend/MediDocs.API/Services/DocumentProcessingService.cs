@@ -68,7 +68,7 @@ namespace MediDocs.API.Services
                 if (ct.IsCancellationRequested) break;
                 try
                 {
-                    var doc = db.GetDocument(docId);
+                    var doc = db.GetDocumentById(docId);
                     if (doc.Rows.Count == 0) continue;
 
                     string storedPath = Convert.ToString(doc.Rows[0]["stored_path"]) ?? "";

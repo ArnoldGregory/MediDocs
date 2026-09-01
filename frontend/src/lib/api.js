@@ -8,9 +8,46 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+api.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    if (err.response?.status === 401 && !err.config?._retried) {
+      const refresh = localStorage.getItem('medidocs_refresh')
+      if (refresh) {
+        err.config._retried = true
+        return api
+          .post('/auth/refreshtoken', { refreshToken: refresh })
+          .then((res) => {
+            localStorage.setItem('medidocs_token', res.data.data.accessToken)
+            localStorage.setItem('medidocs_refresh', res.data.data.refreshToken)
+            err.config.headers.Authorization = `Bearer ${res.data.data.accessToken}`
+            return api(err.config)
+          })
+          .catch(() => {
+            localStorage.removeItem('medidocs_token')
+            localStorage.removeItem('medidocs_refresh')
+            localStorage.removeItem('medidocs_user')
+            window.location.href = '/login'
+            return Promise.reject(err)
+          })
+      }
+    }
+    return Promise.reject(err)
+  }
+)
+
 export const auth = {
+  // Step 1: POST credentials -> { username, user_id, otp } (demo returns OTP inline).
   login: (username, password) =>
-    api.post('/auth/login', { username, password }).then((r) => r.data)
+    api.post('/auth/login', { username, password }).then((r) => r.data),
+  // Step 2: verify OTP -> { accessToken, refreshToken, user_id, profile_id, ... }
+  verifyOtp: (userId, otp) =>
+    api.post('/auth/otpverify', { user_id: userId, otp }).then((r) => r.data),
+  logout: () => api.post('/auth/logout').then((r) => r.data)
+}
+
+export const menus = {
+  get: () => api.get('/menus').then((r) => r.data)
 }
 
 export const documents = {

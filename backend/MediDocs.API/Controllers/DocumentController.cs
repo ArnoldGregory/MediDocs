@@ -28,24 +28,21 @@ namespace MediDocs.API.Controllers
             public string file_base64 { get; set; } = "";
         }
 
-        public class UpdateDocumentRequest
-        {
-            public long id { get; set; }
-            public long? patient_id { get; set; }
-            public long? encounter_id { get; set; }
-        }
-
         // =====================================================================
-        // INGESTION — accept a PDF/image as base64, persist to disk, and enqueue
-        // a Pending row for the background worker. Mirrors RizikiAPI's
-        // base64-JSON upload style to keep Swagger/typed bodies simple.
+        // INGESTION — accept a PDF/image as base64, persist to disk under the
+        // caller's facility folder, and enqueue a Pending row. Only ADMIN /
+        // DOCTOR roles may upload. Mirrors RizikiAPI's base64 upload + role gate.
         // =====================================================================
         [HttpPost("upload")]
         public ActionResult Upload([FromBody] UploadRequest req)
         {
             try
             {
-                string caller = GetCallerName();
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
+                if (facilityId == 0)
+                    return Unauthorized();
+                if (!RequestContext.CanUpload(role))
+                    return Forbidden("Only ADMIN or DOCTOR roles can upload documents");
 
                 if (req == null || string.IsNullOrWhiteSpace(req.file_base64))
                     return Bad("file_base64 is required");
@@ -67,7 +64,7 @@ namespace MediDocs.API.Controllers
 
                 string uploadsRoot = Path.Combine(
                     _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
-                    "uploads", "documents");
+                    "uploads", "documents", facilityId.ToString());
                 Directory.CreateDirectory(uploadsRoot);
 
                 string safeName = Path.GetFileNameWithoutExtension(req.file_name);
@@ -75,14 +72,15 @@ namespace MediDocs.API.Controllers
                 string fullPath = Path.Combine(uploadsRoot, storedName);
                 System.IO.File.WriteAllBytes(fullPath, bytes);
 
-                string relativePath = Path.Combine("uploads", "documents", storedName).Replace("\\", "/");
+                string relativePath = Path.Combine("uploads", "documents", facilityId.ToString(), storedName).Replace("\\", "/");
 
-                long docId = _db.AddDocument(req.file_name, relativePath, ext.TrimStart('.'), bytes.Length, caller);
+                var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
+                long docId = _db.AddDocument(facilityId, req.file_name, relativePath, ext.TrimStart('.'), bytes.Length, callerLabel);
 
                 if (docId > 0)
                 {
-                    _db.AddAuditTrail(caller, "UPLOAD", $"Document {req.file_name} (doc {docId}) queued", Request.Path.ToString(),
-                        Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "");
+                    _db.AddAuditTrail(callerLabel, "UPLOAD", $"Document {req.file_name} (doc {docId}) queued",
+                        Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                     return Ok(new
                     {
                         success = true,
@@ -102,14 +100,15 @@ namespace MediDocs.API.Controllers
         }
 
         // =====================================================================
-        // AUDIT DASHBOARD — processing status of all uploaded files
+        // AUDIT DASHBOARD — processing status scoped to the caller's facility.
         // =====================================================================
         [HttpGet("audit")]
         public ActionResult AuditDashboard([FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         {
             try
             {
-                var dt = _db.GetDocumentsByStatus(status ?? "", page, pageSize);
+                var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocumentsByStatus(facilityId, status ?? "", page, pageSize);
                 return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
             }
             catch (Exception ex) { _logger.LogError("AuditDashboard: " + ex.Message); return ServerError(); }
@@ -120,20 +119,24 @@ namespace MediDocs.API.Controllers
         {
             try
             {
-                var dt = _db.GetDocument(id);
+                var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocument(facilityId, id);
                 if (dt.Rows.Count == 0) return Bad("Document not found");
                 return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt)[0] });
             }
             catch (Exception ex) { _logger.LogError("Get doc: " + ex.Message); return ServerError(); }
         }
 
+        // Secure download: the document row is looked up scoped to the caller's
+        // facility, so a user from another facility can never resolve the path.
         [HttpGet("download")]
         public ActionResult Download([FromQuery] long id)
         {
             try
             {
-                var dt = _db.GetDocument(id);
-                if (dt.Rows.Count == 0) return Bad("Document not found");
+                var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocument(facilityId, id);
+                if (dt.Rows.Count == 0) return Forbidden("Document not found in your facility");
                 string storedPath = Convert.ToString(dt.Rows[0]["stored_path"]) ?? "";
                 string fileName = Convert.ToString(dt.Rows[0]["file_name"]) ?? "download";
                 string wwwRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
@@ -148,21 +151,23 @@ namespace MediDocs.API.Controllers
                     ".png" => "image/png",
                     _ => "application/octet-stream"
                 };
+                _db.AddAuditTrail(email, "DOWNLOAD", $"Downloaded document {fileName} (doc {id})",
+                    Request.Path.ToString(), HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                 return File(fileBytes, contentType, fileName);
             }
             catch (Exception ex) { _logger.LogError("Download doc: " + ex.Message); return ServerError(); }
         }
 
         // =====================================================================
-        // PROCESSING STATUS COUNTS — for the audit dashboard header
+        // PROCESSING STATUS COUNTS — scoped to caller's facility
         // =====================================================================
         [HttpGet("statuscounts")]
         public ActionResult StatusCounts()
         {
             try
             {
-                var dt = _db.GetAdhocData(
-                    "SELECT status, COUNT(*) AS cnt FROM documents GROUP BY status");
+                var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocumentsForStatusCounts(facilityId);
                 return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
             }
             catch (Exception ex) { _logger.LogError("StatusCounts: " + ex.Message); return ServerError(); }
@@ -182,10 +187,13 @@ namespace MediDocs.API.Controllers
             return rows;
         }
 
-        private string GetCallerName()
-        {
-            return HttpContext.Items["name"]?.ToString() ?? HttpContext.Items["email"]?.ToString() ?? "anonymous";
-        }
+        private string email => HttpContext.Items["email"]?.ToString() ?? "";
+
+        private ActionResult Unauthorized(string msg = "Unauthorized") =>
+            StatusCode(StatusCodes.Status401Unauthorized, new { success = false, message = msg, action = "", data = new JObject() });
+
+        private ActionResult Forbidden(string msg) =>
+            StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = msg, action = "", data = new JObject() });
 
         private ActionResult Bad(string msg) =>
             StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = msg, action = "", data = new JObject() });

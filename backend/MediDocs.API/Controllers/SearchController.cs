@@ -44,6 +44,7 @@ namespace MediDocs.API.Controllers
                 if (req == null || string.IsNullOrWhiteSpace(req.query))
                     return Ok(new { success = true, message = "Success", action = "", data = new JArray() });
 
+                var (callerId, facilityId, role, _, _) = RequestContext.GetCaller(HttpContext);
                 var hits = new List<Dictionary<string, object>>();
                 string workerUrl = _config["Processing:WorkerUrl"] ?? "http://127.0.0.1:8010";
 
@@ -65,7 +66,8 @@ namespace MediDocs.API.Controllers
                             double score = item["score"]?.Value<double>() ?? 0;
                             if (docId <= 0) continue;
 
-                            var doc = _db.GetDocument(docId);
+                            // Facility-scoped lookup: skip hits outside the caller's facility.
+                            var doc = _db.GetDocument(facilityId, docId);
                             if (doc.Rows.Count == 0) continue;
 
                             var row = ToRows(doc)[0];
@@ -77,7 +79,7 @@ namespace MediDocs.API.Controllers
                                 ? Convert.ToInt64(row["patient_id"]) : 0;
                             if (patientId > 0)
                             {
-                                var pat = _db.GetPatient(patientId);
+                                var pat = _db.GetPatient(facilityId, patientId);
                                 if (pat.Rows.Count > 0)
                                     row["patient"] = ToRows(pat)[0];
                             }
@@ -91,7 +93,7 @@ namespace MediDocs.API.Controllers
                 }
 
                 // Relational fallback (works without the Python worker)
-                var rel = _db.SearchEncounters(req.query);
+                var rel = _db.SearchEncounters(facilityId, req.query);
                 var seen = new HashSet<long>();
                 foreach (var r in ToRows(rel))
                 {

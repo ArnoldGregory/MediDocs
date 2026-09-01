@@ -29,14 +29,15 @@ namespace MediDocs.API.Controllers
         }
 
         // =====================================================================
-        // LIST / SEARCH patients (with patient-file timeline data baked in)
+        // LIST / SEARCH patients — scoped to the caller's facility.
         // =====================================================================
         [HttpGet("list")]
         public ActionResult List([FromQuery] string? term, [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         {
             try
             {
-                var dt = _db.GetPatients(term ?? "", page, pageSize);
+                var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetPatients(facilityId, term ?? "", page, pageSize);
                 return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
             }
             catch (Exception ex) { _logger.LogError("Patient List: " + ex.Message); return ServerError(); }
@@ -47,12 +48,13 @@ namespace MediDocs.API.Controllers
         {
             try
             {
-                var dt = _db.GetPatient(id);
+                var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetPatient(facilityId, id);
                 if (dt.Rows.Count == 0) return Bad("Patient not found");
 
                 var patient = ToRows(dt)[0];
-                var encounters = ToRows(_db.GetPatientEncounters(id));
-                var docs = ToRows(_db.GetAdhocData($"SELECT id, file_name, status, uploaded_on FROM documents WHERE patient_id={id} ORDER BY id DESC"));
+                var encounters = ToRows(_db.GetPatientEncounters(facilityId, id));
+                var docs = ToRows(_db.GetPatientDocuments(facilityId, id));
 
                 return Ok(new { success = true, message = "Success", action = "", data = new JObject {
                     { "patient", JToken.FromObject(patient) },
@@ -68,31 +70,51 @@ namespace MediDocs.API.Controllers
         {
             try
             {
-                var dt = _db.GetPatientEncounters(patient_id);
+                var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetPatientEncounters(facilityId, patient_id);
                 return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
             }
             catch (Exception ex) { _logger.LogError("Patient Encounters: " + ex.Message); return ServerError(); }
         }
 
+        // Create a patient record inside the caller's facility. ADMIN / DOCTOR only.
         [HttpPost("add")]
         public ActionResult Add([FromBody] AddPatientRequest req)
         {
             try
             {
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
+                if (facilityId == 0) return Unauthorized();
+                if (!RequestContext.CanUpload(role)) return Forbidden("Only ADMIN or DOCTOR roles can add patients");
+
                 if (req == null || string.IsNullOrWhiteSpace(req.first_name) && string.IsNullOrWhiteSpace(req.last_name))
                     return Bad("first_name or last_name is required");
 
-                long id = _db.AddPatient(req.first_name ?? "", req.last_name ?? "", req.dob ?? "",
+                long id = _db.AddPatient(facilityId, req.first_name ?? "", req.last_name ?? "", req.dob ?? "",
                     req.gender ?? "", req.phone ?? "", req.national_id ?? "");
                 if (id > 0)
                 {
-                    _db.AddAuditTrail(GetCallerName(), "ADD_PATIENT", $"Created patient {req.first_name} {req.last_name}", Request.Path.ToString(),
-                        Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "");
+                    var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
+                    _db.AddAuditTrail(callerLabel, "ADD_PATIENT", $"Created patient {req.first_name} {req.last_name} at facility {facilityId}",
+                        Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                     return Ok(new { success = true, message = "Patient created", action = "", data = new JObject { { "patient_id", id } } });
                 }
                 return Bad("Failed to create patient");
             }
             catch (Exception ex) { _logger.LogError("Patient Add: " + ex.Message); return ServerError(); }
+        }
+
+        [HttpGet("facility")]
+        public ActionResult Facility()
+        {
+            try
+            {
+                var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetFacility(facilityId);
+                if (dt.Rows.Count == 0) return Bad("Facility not found");
+                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt)[0] });
+            }
+            catch (Exception ex) { _logger.LogError("Facility: " + ex.Message); return ServerError(); }
         }
 
         // ── helpers ─────────────────────────────────────────────────────────
@@ -109,8 +131,11 @@ namespace MediDocs.API.Controllers
             return rows;
         }
 
-        private string GetCallerName() =>
-            HttpContext.Items["name"]?.ToString() ?? HttpContext.Items["email"]?.ToString() ?? "anonymous";
+        private ActionResult Unauthorized(string msg = "Unauthorized") =>
+            StatusCode(StatusCodes.Status401Unauthorized, new { success = false, message = msg, action = "", data = new JObject() });
+
+        private ActionResult Forbidden(string msg) =>
+            StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = msg, action = "", data = new JObject() });
 
         private ActionResult Bad(string msg) =>
             StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = msg, action = "", data = new JObject() });

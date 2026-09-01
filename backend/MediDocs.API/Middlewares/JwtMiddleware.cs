@@ -1,6 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Text;
-using Microsoft.IdentityModel.Tokens;
+using MediDocs.API.Helpers;
 
 namespace MediDocs.API.Middlewares
 {
@@ -8,64 +7,96 @@ namespace MediDocs.API.Middlewares
     {
         private readonly RequestDelegate _next;
         private readonly IConfiguration _config;
+        private readonly ILoggerManager _logger;
 
-        public JwtMiddleware(RequestDelegate next, IConfiguration config)
+        private static readonly string[] PublicRoutes =
+        {
+            "/api/auth/login",
+            "/api/auth/otpverify",
+            "/api/auth/refreshtoken",
+            "/api/auth/resetpassword",
+            "/api/auth/resendotp"
+        };
+
+        public JwtMiddleware(RequestDelegate next, IConfiguration config, ILoggerManager logger)
         {
             _next = next;
             _config = config;
+            _logger = logger;
         }
 
         public async Task Invoke(HttpContext context)
         {
-            var token = context.Request.Headers["Authorization"].FirstOrDefault()?.Split(" ").Last();
-            var path = context.Request.Path.Value ?? "";
+            var path = context.Request.Path.Value?.TrimEnd('/').ToLower() ?? "";
 
-            // Public endpoints (Swagger / static assets) - read-only onboarding
-            if (!string.IsNullOrEmpty(token))
+            // Swagger, static, and auth public routes pass through.
+            bool isSwagger = path.StartsWith("/swagger") || path.StartsWith("/openapi") || path == "/";
+            bool isPublic = PublicRoutes.Any(r =>
+                path.Equals(r) || (r.EndsWith("/") && path.StartsWith(r)));
+
+            if (isSwagger || isPublic)
             {
-                AttachUserToContext(context, token);
-            }
-            else if (path.StartsWith("/api/") && !IsPublicEndpoint(path))
-            {
-                // non-authorized requests will still flow; controllers gate if needed
+                await _next(context);
+                return;
             }
 
+            // Every other /api route REQUIRES a valid bearer token.
+            var authHeader = context.Request.Headers["Authorization"].FirstOrDefault();
+            string? token = null;
+            if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                token = authHeader.Substring("Bearer ".Length).Trim();
+
+            if (string.IsNullOrEmpty(token))
+            {
+                await Unauthorized(context, "Token missing");
+                return;
+            }
+
+            var jwtUtils = new JwtUtilsHandler(_logger, _config);
+            if (!jwtUtils.ValidateJwtToken(token))
+            {
+                await Unauthorized(context, "Token invalid or expired");
+                return;
+            }
+
+            ExtractClaimsToContext(context, token);
             await _next(context);
         }
 
-        private static bool IsPublicEndpoint(string path)
-        {
-            return path.StartsWith("/api/auth");
-        }
-
-        private void AttachUserToContext(HttpContext context, string token)
+        private void ExtractClaimsToContext(HttpContext context, string token)
         {
             try
             {
-                var tokenHandler = new JwtSecurityTokenHandler();
-                var key = Encoding.UTF8.GetBytes(_config["Jwt:Key"]!);
-                tokenHandler.ValidateToken(token, new TokenValidationParameters
-                {
-                    ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(key),
-                    ValidateIssuer = true,
-                    ValidIssuer = _config["Jwt:Issuer"],
-                    ValidateAudience = true,
-                    ValidAudience = _config["Jwt:Issuer"],
-                    ValidateLifetime = true,
-                    ClockSkew = TimeSpan.Zero
-                }, out SecurityToken validatedToken);
-
-                var jwtToken = (JwtSecurityToken)validatedToken;
-                context.Items["user_id"] = jwtToken.Claims.FirstOrDefault(c => c.Type == "userid")?.Value ?? "0";
-                context.Items["name"] = jwtToken.Claims.FirstOrDefault(c => c.Type == "name")?.Value ?? "";
-                context.Items["email"] = jwtToken.Claims.FirstOrDefault(c => c.Type == "email")?.Value ?? "";
-                context.Items["role"] = jwtToken.Claims.FirstOrDefault(c => c.Type == "role_type")?.Value ?? "";
+                var jwtToken = new JwtSecurityTokenHandler().ReadJwtToken(token);
+                context.Items["user_id"] = GetClaim(jwtToken, "user_id");
+                context.Items["profile_id"] = GetClaim(jwtToken, "profile_id");
+                context.Items["email"] = GetClaim(jwtToken, "email");
+                context.Items["role_type"] = GetClaim(jwtToken, "role_type");
+                context.Items["facility_id"] = GetClaim(jwtToken, "facility_id");
+                context.Items["name"] = GetClaim(jwtToken, "name");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // do nothing if JWT validation fails - controller will treat as unauth
+                _logger.LogError("ExtractClaimsToContext: " + ex.Message);
             }
+        }
+
+        private static string? GetClaim(JwtSecurityToken token, string type)
+        {
+            return token.Claims.FirstOrDefault(c => c.Type == type)?.Value;
+        }
+
+        private static async Task Unauthorized(HttpContext context, string message)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                success = false,
+                message = "Unauthorized - " + message,
+                action = "",
+                data = new Newtonsoft.Json.Linq.JObject()
+            });
         }
     }
 

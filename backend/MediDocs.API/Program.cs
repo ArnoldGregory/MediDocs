@@ -101,22 +101,6 @@ app.UseRouting();
 app.UseJwtMiddleware();
 app.UseAuthorization();
 
-// Ensure the relational schema exists (idempotent) so the API works against
-// a fresh MySQL database without manually running DDL.
-try
-{
-    using (var scope = app.Services.CreateScope())
-    {
-        var db = scope.ServiceProvider.GetRequiredService<DBHandler>();
-        db.EnsureSchema();
-        logger.Info("Schema ensured.");
-    }
-}
-catch (Exception ex)
-{
-    logger.Error("Schema bootstrap failed: " + ex.Message + " - " + ex.StackTrace);
-}
-
 app.MapControllers();
 
 app.Run();
