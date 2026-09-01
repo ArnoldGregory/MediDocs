@@ -124,22 +124,60 @@ function RecordList({ onOpen }) {
     return () => clearInterval(t)
   }, [])
 
+  const removeDoc = async (id, name) => {
+    if (!window.confirm(`Remove "${name}" from the queue? This deletes the file.`)) return
+    try {
+      await documents.del(id)
+      toast.success('Document removed')
+      load()
+    } catch {
+      toast.error('Failed to remove document')
+    }
+  }
+
+  const retryDoc = async (r) => {
+    try {
+      await documents.retry(r.id)
+      toast.success(`Requeued "${r.file_name}"`)
+      load()
+    } catch {
+      toast.error('Failed to requeue document')
+    }
+  }
+
   return (
     <div className="space-y-2 border rounded-xl p-3 max-h-[500px] overflow-auto">
       {!loaded && <Spinner className="mx-auto my-6" />}
       {loaded && rows.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No documents yet.</p>}
       {rows.map((r) => (
-        <button
-          key={r.id}
-          onClick={() => onOpen(r.id)}
-          className="w-full text-left rounded-lg border p-3 hover:bg-accent transition-colors"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium truncate">{r.file_name}</span>
-            <Badge status={r.status}>{r.status}</Badge>
-          </div>
-          <div className="text-xs text-muted-foreground mt-1">Doc #{r.id}</div>
-        </button>
+        <div key={r.id} className="rounded-lg border p-3 hover:bg-accent transition-colors">
+          <button
+            onClick={() => onOpen(r.id)}
+            className="w-full text-left"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium truncate">{r.file_name}</span>
+              <Badge status={r.status}>{r.status}</Badge>
+            </div>
+            <div className="text-xs text-muted-foreground mt-1">Doc #{r.id}</div>
+          </button>
+          {r.status === 'Failed' && (
+            <div className="flex gap-2 mt-2">
+              <button
+                onClick={() => retryDoc(r)}
+                className="text-xs px-2 py-1 rounded-md border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              >
+                Retry
+              </button>
+              <button
+                onClick={() => removeDoc(r.id, r.file_name)}
+                className="text-xs px-2 py-1 rounded-md border border-red-200 text-red-700 hover:bg-red-50"
+              >
+                Remove
+              </button>
+            </div>
+          )}
+        </div>
       ))}
     </div>
   )

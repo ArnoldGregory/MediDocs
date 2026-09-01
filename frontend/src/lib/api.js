@@ -87,6 +87,8 @@ export const documents = {
   audit: (params) => api.get('/documents/audit', { params }).then((r) => r.data),
   statusCounts: () => api.get('/documents/statuscounts').then((r) => r.data),
   get: (id) => api.get('/documents/get', { params: { id } }).then((r) => r.data),
+  del: (id) => api.delete('/documents/delete', { params: { id } }).then((r) => r.data),
+  retry: (id) => api.post('/documents/retry', null, { params: { id } }).then((r) => r.data),
   downloadUrl: (id) => `/api/documents/download?id=${id}`
 }
 

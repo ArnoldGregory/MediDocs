@@ -359,6 +359,22 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_patient_id", MySqlDbType.Int64) { Value = patientId ?? (object)DBNull.Value }) > 0;
         }
 
+        // Delete a document row (facility-scoped). The controller removes the file.
+        public bool DeleteDocument(long facilityId, long id)
+        {
+            return RunSprocNonQuery("delete_document",
+                new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId },
+                new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id }) > 0;
+        }
+
+        // Requeue a Failed/Processing document so the background service retries it.
+        public bool RetryDocument(long facilityId, long id)
+        {
+            return RunSprocNonQuery("retry_document",
+                new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId },
+                new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id }) > 0;
+        }
+
         // ── Patients (facility-scoped) ─────────────────────────────────────
         public long AddPatient(long facilityId, string firstName, string lastName, string dob, string gender, string phone, string nationalId)
         {

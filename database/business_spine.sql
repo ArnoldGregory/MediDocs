@@ -233,6 +233,34 @@ BEGIN
 END //
 DELIMITER ;
 
+-- Hard-delete a document (facility-scoped). Used to remove failed/uploads from
+-- the queue. The caller is responsible for removing the file from disk.
+DROP PROCEDURE IF EXISTS delete_document;
+DELIMITER //
+CREATE PROCEDURE delete_document (
+    IN in_facility_id BIGINT,
+    IN in_id          BIGINT
+)
+BEGIN
+    DELETE FROM documents WHERE id = in_id AND facility_id = in_facility_id;
+END //
+DELIMITER ;
+
+-- Requeue a document for processing: resets Failed/Processing docs back to
+-- Pending so DocumentProcessingService picks them up again.
+DROP PROCEDURE IF EXISTS retry_document;
+DELIMITER //
+CREATE PROCEDURE retry_document (
+    IN in_facility_id BIGINT,
+    IN in_id          BIGINT
+)
+BEGIN
+    UPDATE documents
+    SET status = 'Pending', error_message = NULL
+    WHERE id = in_id AND facility_id = in_facility_id;
+END //
+DELIMITER ;
+
 -- ── Patients ───────────────────────────────────────────────────────────────
 DROP PROCEDURE IF EXISTS add_patient;
 DELIMITER //
@@ -247,7 +275,7 @@ CREATE PROCEDURE add_patient (
     OUT out_id         BIGINT
 )
 BEGIN
-    DECLARE v_patient_number VARCHAR(40) DEFAULT CONCAT('PTN-', DATE_FORMAT(NOW(), '%Y%m%d%H%i%s%f'));
+    DECLARE v_patient_number VARCHAR(40) DEFAULT CONCAT('PTN-', DATE_FORMAT(NOW(6), '%Y%m%d%H%i%s%f'));
 
     INSERT INTO patients (facility_id, patient_number, first_name, last_name, dob, gender, phone, national_id)
     VALUES (in_facility_id, v_patient_number, in_first_name, in_last_name,

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { documents } from '../lib/api'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
 import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Spinner } from '../components/ui/table'
 
 export default function AuditPage() {
@@ -25,6 +27,17 @@ export default function AuditPage() {
     const t = setInterval(load, 8000)
     return () => clearInterval(t)
   }, [filter])
+
+  const removeDoc = async (id, name) => {
+    if (!window.confirm(`Remove "${name}"? This deletes the file and its record.`)) return
+    try {
+      await documents.del(id)
+      toast.success('Document removed')
+      load()
+    } catch {
+      toast.error('Failed to remove document')
+    }
+  }
 
   const total = Object.values(counts).reduce((a, b) => a + Number(b || 0), 0)
 
@@ -86,6 +99,7 @@ export default function AuditPage() {
                   <TableHead>Size</TableHead>
                   <TableHead>Uploaded</TableHead>
                   <TableHead>Processed</TableHead>
+                  <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -103,6 +117,13 @@ export default function AuditPage() {
                     <TableCell>{formatBytes(r.file_size)}</TableCell>
                     <TableCell className="text-xs">{r.uploaded_on}</TableCell>
                     <TableCell className="text-xs">{r.processed_on || '—'}</TableCell>
+                    <TableCell>
+                      {r.status === 'Failed' && (
+                        <Button variant="ghost" size="sm" onClick={() => removeDoc(r.id, r.file_name)} className="text-red-600 hover:text-red-700">
+                          Remove
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

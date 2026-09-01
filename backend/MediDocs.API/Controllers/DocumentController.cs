@@ -127,8 +127,54 @@ namespace MediDocs.API.Controllers
             catch (Exception ex) { _logger.LogError("Get doc: " + ex.Message); return ServerError(); }
         }
 
-        // Secure download: the document row is looked up scoped to the caller's
-        // facility, so a user from another facility can never resolve the path.
+        // Remove a document from the queue: deletes the DB row + the file from
+        // disk. Facility-scoped so tenants can only delete their own uploads.
+        [HttpDelete("delete")]
+        public ActionResult Delete([FromQuery] long id)
+        {
+            try
+            {
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocument(facilityId, id);
+                if (dt.Rows.Count == 0) return Bad("Document not found in your facility");
+
+                string storedPath = Convert.ToString(dt.Rows[0]["stored_path"]) ?? "";
+                string wwwRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+                string fullPath = Path.Combine(wwwRoot, storedPath.Replace("/", Path.DirectorySeparatorChar.ToString()));
+                if (System.IO.File.Exists(fullPath))
+                {
+                    try { System.IO.File.Delete(fullPath); }
+                    catch (Exception ex) { _logger.LogError("Delete: file remove failed: " + ex.Message); }
+                }
+
+                _db.DeleteDocument(facilityId, id);
+                var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
+                _db.AddAuditTrail(callerLabel, "DELETE", $"Document {dt.Rows[0]["file_name"]} (doc {id}) removed",
+                    Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
+                return Ok(new { success = true, message = "Document removed", action = "", data = new JObject { { "document_id", id } } });
+            }
+            catch (Exception ex) { _logger.LogError("Delete doc: " + ex.Message); return ServerError(); }
+        }
+
+        // Requeue a Failed/Processing document so the background service
+        // re-processes it (state returns to Pending).
+        [HttpPost("retry")]
+        public ActionResult Retry([FromQuery] long id)
+        {
+            try
+            {
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocument(facilityId, id);
+                if (dt.Rows.Count == 0) return Bad("Document not found in your facility");
+
+                _db.RetryDocument(facilityId, id);
+                var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
+                _db.AddAuditTrail(callerLabel, "RETRY", $"Document {dt.Rows[0]["file_name"]} (doc {id}) requeued",
+                    Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
+                return Ok(new { success = true, message = "Document requeued for processing", action = "", data = new JObject { { "document_id", id }, { "status", "Pending" } } });
+            }
+            catch (Exception ex) { _logger.LogError("Retry doc: " + ex.Message); return ServerError(); }
+        }
         [HttpGet("download")]
         public ActionResult Download([FromQuery] long id)
         {
