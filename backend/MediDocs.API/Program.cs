@@ -95,7 +95,14 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
-app.UseHttpsRedirection();
+
+// In production the reverse proxy terminates TLS, so an HTTPS redirect here is
+// unnecessary and would break the plain-HTTP origins. In development the SPA
+// (Vite) proxies to http://localhost:5000; redirecting that to HTTPS drops the
+// Authorization header on redirect and sends every authed call back to login.
+if (!builder.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
+
 app.UseCors("AllowAll");
 app.UseRouting();
 app.UseJwtMiddleware();

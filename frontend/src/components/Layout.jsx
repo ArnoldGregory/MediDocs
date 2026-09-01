@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { Upload, ListChecks, Search, Users, LogOut, Stethoscope } from 'lucide-react'
 import { cn } from '../lib/utils'
-import { menus } from '../lib/api'
+import { menus, clearTokens } from '../lib/api'
 
 const ROUTE_ICONS = {
   '/upload': Upload,
@@ -42,9 +42,7 @@ export default function Layout({ children }) {
   }, [])
 
   const logout = () => {
-    localStorage.removeItem('medidocs_token')
-    localStorage.removeItem('medidocs_refresh')
-    localStorage.removeItem('medidocs_user')
+    clearTokens()
     navigate('/login')
   }
 

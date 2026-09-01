@@ -2,6 +2,24 @@ import axios from 'axios'
 
 const api = axios.create({ baseURL: '/api' })
 
+function notifyAuthChange() {
+  window.dispatchEvent(new Event('medidocs-auth'))
+}
+
+// Helper used by the auth module / interceptor to persist + broadcast tokens.
+function setTokens(accessToken, refreshToken) {
+  localStorage.setItem('medidocs_token', accessToken || '')
+  if (refreshToken) localStorage.setItem('medidocs_refresh', refreshToken)
+  notifyAuthChange()
+}
+
+function clearTokens() {
+  localStorage.removeItem('medidocs_token')
+  localStorage.removeItem('medidocs_refresh')
+  localStorage.removeItem('medidocs_user')
+  notifyAuthChange()
+}
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('medidocs_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
@@ -18,23 +36,23 @@ api.interceptors.response.use(
         return api
           .post('/auth/refreshtoken', { refreshToken: refresh })
           .then((res) => {
-            localStorage.setItem('medidocs_token', res.data.data.accessToken)
-            localStorage.setItem('medidocs_refresh', res.data.data.refreshToken)
+            setTokens(res.data.data.accessToken, res.data.data.refreshToken)
             err.config.headers.Authorization = `Bearer ${res.data.data.accessToken}`
             return api(err.config)
           })
           .catch(() => {
-            localStorage.removeItem('medidocs_token')
-            localStorage.removeItem('medidocs_refresh')
-            localStorage.removeItem('medidocs_user')
-            window.location.href = '/login'
+            clearTokens()
             return Promise.reject(err)
           })
       }
+      // No refresh token but we had one: the session is gone — clear it.
+      if (localStorage.getItem('medidocs_token')) clearTokens()
     }
     return Promise.reject(err)
   }
 )
+
+export { setTokens, clearTokens }
 
 export const auth = {
   // Step 1: POST credentials -> { username, user_id, otp } (demo returns OTP inline).

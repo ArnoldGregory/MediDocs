@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Stethoscope, ShieldCheck } from 'lucide-react'
-import { auth } from '../lib/api'
+import { auth, setTokens } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
@@ -46,8 +46,7 @@ export default function LoginPage() {
     try {
       const res = await auth.verifyOtp(Number(verify.user_id), otp)
       if (res.success && res.data?.accessToken) {
-        localStorage.setItem('medidocs_token', res.data.accessToken)
-        localStorage.setItem('medidocs_refresh', res.data.refreshToken)
+        setTokens(res.data.accessToken, res.data.refreshToken)
         localStorage.setItem('medidocs_user', res.data.name || res.data.email || '')
         toast.success('Logged in')
         navigate('/upload')
