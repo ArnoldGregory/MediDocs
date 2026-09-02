@@ -70,22 +70,6 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
--- SIGNATORY_TOKENS — one-time OTP codes used to finish login (mirrors
--- RizikiAPI's OTP flow). Single-use, short-lived.
--- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS signatory_tokens (
-    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-    user_id     BIGINT NOT NULL,
-    otp         VARCHAR(20),
-    jwt         TEXT,
-    profile     VARCHAR(30),
-    expiry_date DATETIME,
-    used        TINYINT(1) DEFAULT 0,
-    created_on  DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_sig_user (user_id)
-) ENGINE=InnoDB;
-
--- ---------------------------------------------------------------------------
 -- PATIENTS — master demographic record
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS patients (
@@ -258,19 +242,6 @@ CREATE TABLE IF NOT EXISTS roles (
     deleted_on  DATETIME NULL,
     deleted_by  INT NULL,
     PRIMARY KEY (id)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS permission (
-    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
-    permission_name VARCHAR(250),
-    created_on      DATETIME DEFAULT CURRENT_TIMESTAMP,
-    created_by      INT NULL
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS role_to_permission_mapping (
-    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
-    role_id       INT NULL,
-    permission_id INT NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS user_to_role_mapping (
