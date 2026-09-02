@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, X, RotateCcw, FileText, RefreshCw, Loader2 } from 'lucide-react'
+import { Check, X, RotateCcw, FileText, RefreshCw, Loader2, Brain, AlertTriangle } from 'lucide-react'
 import { documents } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
@@ -111,6 +111,47 @@ export default function ReviewPage() {
                       <Field label="Symptoms" value={parsed.encounter?.symptoms} full />
                       <Field label="Diagnoses" value={parsed.encounter?.diagnoses} full />
                       <Field label="Prescriptions" value={parsed.encounter?.prescriptions} full />
+                    </div>
+                  )}
+
+                  {/* AI Diagnosis Hints */}
+                  {parsed && parsed.encounter?.diagnoses && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Brain className="h-4 w-4 text-amber-600" />
+                        <span className="text-xs font-bold text-amber-800 uppercase">AI Diagnosis Hints</span>
+                        {pct != null && pct < 60 && (
+                          <span className="flex items-center gap-1 text-xs text-amber-600 ml-auto">
+                            <AlertTriangle className="h-3 w-3" /> Low confidence — verify carefully
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2 text-sm">
+                        <div>
+                          <span className="text-xs font-semibold text-muted-foreground uppercase">Extracted Diagnoses</span>
+                          <p className="mt-0.5 whitespace-pre-wrap">{parsed.encounter.diagnoses}</p>
+                        </div>
+                        {parsed.encounter.symptoms && (
+                          <div>
+                            <span className="text-xs font-semibold text-muted-foreground uppercase">Supporting Symptoms</span>
+                            <p className="mt-0.5 whitespace-pre-wrap">{parsed.encounter.symptoms}</p>
+                          </div>
+                        )}
+                      </div>
+                      {pct != null && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground">Overall confidence:</span>
+                          <div className="h-1.5 w-24 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${pct < 40 ? 'bg-red-500' : pct < 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className={`text-xs font-bold ${pct < 40 ? 'text-red-600' : pct < 60 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                            {pct}%
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 

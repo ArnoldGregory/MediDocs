@@ -105,9 +105,11 @@ export default function UploadPage() {
           <CardTitle className="text-base">Record Viewer — AI Extraction</CardTitle>
           <CardDescription>Upload a file, then open it below once processed to view original vs extracted JSON.</CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-6">
-          <RecordList onOpen={viewResult} />
-          {selected ? <ViewerPanel doc={selected} /> : <EmptyViewer />}
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <RecordList onOpen={viewResult} />
+            {selected ? <ViewerPanel doc={selected} /> : <EmptyViewer />}
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -320,6 +322,27 @@ function ViewerPanel({ doc }) {
         <div className="pt-2">
           <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">OCR text</div>
           <pre className="text-xs bg-muted rounded-lg p-3 whitespace-pre-wrap max-h-60 overflow-auto">{doc.ocr_text}</pre>
+          {parsed && (
+            <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+              <div className="text-xs font-bold text-sky-800 uppercase mb-2">Source Comparison — AI vs Raw OCR</div>
+              <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                <div>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase">Extracted Patient</span>
+                  <p className="mt-0.5 text-sm">{[parsed.patient?.first_name, parsed.patient?.last_name].filter(Boolean).join(' ') || '—'}</p>
+                  <p className="text-xs text-muted-foreground">DOB: {parsed.patient?.dob || '—'} · Gender: {parsed.patient?.gender || '—'}</p>
+                </div>
+                <div>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase">Extracted Encounter</span>
+                  <p className="mt-0.5 text-sm">Doctor: {parsed.encounter?.doctor || '—'}</p>
+                  <p className="text-xs text-muted-foreground">Facility: {parsed.encounter?.facility || '—'}</p>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-xs font-semibold text-muted-foreground uppercase">OCR snippet match</span>
+                  <p className="mt-0.5 text-xs whitespace-pre-wrap line-clamp-4">{doc.ocr_text.slice(0, 500)}{doc.ocr_text.length > 500 ? '...' : ''}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

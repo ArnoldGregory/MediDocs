@@ -54,7 +54,8 @@ export default function EncountersPage() {
       doctor: selected.doctor || '',
       symptoms: selected.symptoms || '',
       diagnoses: selected.diagnoses || '',
-      prescriptions: selected.prescriptions || ''
+      prescriptions: selected.prescriptions || '',
+      notes: selected.notes || ''
     })
   }
 
@@ -196,6 +197,7 @@ export default function EncountersPage() {
                 <Field label="Symptoms" value={selected.symptoms} editing={!!editing} editKey="symptoms" edits={editing} setEdits={setEditing} multiline />
                 <Field label="Diagnoses" value={selected.diagnoses} editing={!!editing} editKey="diagnoses" edits={editing} setEdits={setEditing} multiline />
                 <Field label="Prescriptions" value={selected.prescriptions} editing={!!editing} editKey="prescriptions" edits={editing} setEdits={setEditing} multiline />
+                <Field label="Clinical Notes" value={selected.notes} editing={!!editing} editKey="notes" edits={editing} setEdits={setEditing} multiline />
               </CardContent>
             </Card>
           )}

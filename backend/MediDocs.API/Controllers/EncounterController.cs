@@ -24,6 +24,7 @@ namespace MediDocs.API.Controllers
             public string symptoms { get; set; } = "";
             public string diagnoses { get; set; } = "";
             public string prescriptions { get; set; } = "";
+            public string notes { get; set; } = "";
         }
 
         [HttpGet("list")]
@@ -60,7 +61,7 @@ namespace MediDocs.API.Controllers
                 var dt = _db.GetEncounter(facilityId, id);
                 if (dt.Rows.Count == 0) return Bad("Encounter not found");
 
-                _db.UpdateEncounter(id, req.doctor ?? "", req.symptoms ?? "", req.diagnoses ?? "", req.prescriptions ?? "");
+                _db.UpdateEncounter(id, req.doctor ?? "", req.symptoms ?? "", req.diagnoses ?? "", req.prescriptions ?? "", req.notes ?? "");
                 var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
                 _db.AddAuditTrail(callerLabel, "UPDATE_ENCOUNTER", $"Encounter {id} updated",
                     Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);

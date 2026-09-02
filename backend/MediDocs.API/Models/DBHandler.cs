@@ -486,14 +486,15 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id });
         }
 
-        public bool UpdateEncounter(long id, string doctor, string symptoms, string diagnoses, string prescriptions)
+        public bool UpdateEncounter(long id, string doctor, string symptoms, string diagnoses, string prescriptions, string notes)
         {
             return RunSprocNonQuery("update_encounter",
                 new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id },
                 new MySqlParameter("@in_doctor", MySqlDbType.VarChar, 120) { Value = doctor ?? "" },
                 new MySqlParameter("@in_symptoms", MySqlDbType.LongText) { Value = symptoms ?? "" },
                 new MySqlParameter("@in_diagnoses", MySqlDbType.LongText) { Value = diagnoses ?? "" },
-                new MySqlParameter("@in_prescriptions", MySqlDbType.LongText) { Value = prescriptions ?? "" }) > 0;
+                new MySqlParameter("@in_prescriptions", MySqlDbType.LongText) { Value = prescriptions ?? "" },
+                new MySqlParameter("@in_notes", MySqlDbType.LongText) { Value = notes ?? "" }) > 0;
         }
 
         // ── Search (relational fallback) ───────────────────────────────────

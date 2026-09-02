@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS encounters (
     symptoms       TEXT NULL,
     diagnoses      TEXT NULL,
     prescriptions  TEXT NULL,
+    notes          TEXT NULL,
     raw_text       LONGTEXT NULL,
     created_on     DATETIME DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_encounter_patient FOREIGN KEY (patient_id)
@@ -1086,14 +1087,16 @@ CREATE PROCEDURE update_encounter (
     IN in_doctor        VARCHAR(120),
     IN in_symptoms      TEXT,
     IN in_diagnoses     TEXT,
-    IN in_prescriptions TEXT
+    IN in_prescriptions TEXT,
+    IN in_notes         TEXT
 )
 BEGIN
     UPDATE encounters
     SET doctor = in_doctor,
         symptoms = in_symptoms,
         diagnoses = in_diagnoses,
-        prescriptions = in_prescriptions
+        prescriptions = in_prescriptions,
+        notes = in_notes
     WHERE id = in_id;
 END //
 DELIMITER ;
