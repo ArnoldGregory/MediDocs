@@ -12,10 +12,12 @@ namespace MediDocs.API.Tests;
 public sealed class DBHandlerIntegrationTests : IClassFixture<TestDbFixture>
 {
     private readonly DBHandler _db;
+    private readonly string _testConnString;
 
     public DBHandlerIntegrationTests(TestDbFixture fixture)
     {
         _db = fixture.Db;
+        _testConnString = fixture.TestConnString;
     }
 
     private static string Str(DataRow row, string col) =>
@@ -191,5 +193,53 @@ public sealed class DBHandlerIntegrationTests : IClassFixture<TestDbFixture>
         var dt = _db.GetAuditTrail(null, null, 1);
         Assert.True(dt.Rows.Count >= 1);
         Assert.Contains(dt.Rows.Cast<DataRow>(), r => Str(r, "action_description") == "audit roundtrip");
+    }
+
+    // ── Admin user directory (get_users / approve_user) ──────────────────────
+    [Fact]
+    public void GetUsers_Lists_Seeded_Accounts_With_Scoping()
+    {
+        var all = _db.GetUsers(0, "");
+        Assert.True(all.Rows.Count >= 3, "expected the 3 seeded users");
+        Assert.Contains(all.Rows.Cast<DataRow>(), r => Str(r, "username") == "admin");
+        Assert.Contains(all.Rows.Cast<DataRow>(), r => Str(r, "username") == "clerk");
+
+        // Facility-scoped: facility 1 holds admin + doctor (not the clerk of facility 2).
+        var f1 = _db.GetUsers(1, "");
+        var names = f1.Rows.Cast<DataRow>().Select(r => Str(r, "username")).ToList();
+        Assert.DoesNotContain("clerk", names);
+    }
+
+    [Fact]
+    public void GetUsers_Filters_By_Search_Term()
+    {
+        var dt = _db.GetUsers(0, "Wanjiku");
+        // No seeded user matches "Wanjiku" in name/email/username.
+        Assert.Empty(dt.Rows);
+    }
+
+    [Fact]
+    public void ApproveUser_Toggles_Approval_Flag()
+    {
+        long id = _db.AddUser(1, "aprv_test", "aprv@medidocs.local",
+            BCrypt.Net.BCrypt.HashPassword("x"), "A", "B", "CLERK");
+
+        Assert.True(_db.ApproveUser(id, false));
+        var row = _db.ValidateUserLoginById(id).Rows[0];
+        Assert.Equal(0, Convert.ToInt32(row["approved"]));
+
+        Assert.True(_db.ApproveUser(id, true));
+        row = _db.ValidateUserLoginById(id).Rows[0];
+        Assert.Equal(1, Convert.ToInt32(row["approved"]));
+
+        // Isolate the scratch DB: soft-delete the probe user.
+        using (var conn = new MySqlConnector.MySqlConnection(_testConnString))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE users SET is_deleted = 1 WHERE id = @id";
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.ExecuteNonQuery();
+        }
     }
 }

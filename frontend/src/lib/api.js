@@ -114,3 +114,11 @@ export const audit = {
 export const dashboard = {
   stats: () => api.get('/dashboard/stats').then((r) => r.data)
 }
+
+export const admin = {
+  users: (term) => api.get('/admin/users', { params: { term } }).then((r) => r.data),
+  createUser: (payload) => api.post('/admin/users', payload).then((r) => r.data),
+  approve: (id, approved) => api.post(`/admin/users/${id}/approve`, null, { params: { approved } }).then((r) => r.data),
+  lock: (id, locked) => api.post(`/admin/users/${id}/lock`, null, { params: { locked } }).then((r) => r.data),
+  resetPassword: (id) => api.post(`/admin/users/${id}/resetpassword`).then((r) => r.data)
+}

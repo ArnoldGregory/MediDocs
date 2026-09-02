@@ -272,6 +272,21 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_locked", MySqlDbType.Byte) { Value = locked ? (byte)1 : (byte)0 }) > 0;
         }
 
+        // ── Admin user directory (facility-scoped for tenant admins) ─────────
+        public DataTable GetUsers(long facilityId, string term = "")
+        {
+            return RunSproc("get_users",
+                new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId },
+                new MySqlParameter("@in_term", MySqlDbType.VarChar, 120) { Value = term ?? "" });
+        }
+
+        public bool ApproveUser(long userId, bool approved)
+        {
+            return RunSprocNonQuery("approve_user",
+                new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = userId },
+                new MySqlParameter("@in_approved", MySqlDbType.Byte) { Value = approved ? (byte)1 : (byte)0 }) > 0;
+        }
+
         // ── Audit ──────────────────────────────────────────────────────────
         public bool AddAuditTrail(string user, string action_type, string action_description, string page, string ip, long facilityId = 0)
         {

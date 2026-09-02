@@ -336,6 +336,7 @@ INSERT INTO menu_access_data (page_url, menu_icon, main_menu_name, sub_menu_name
     ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'ADMIN',  3),
     ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'ADMIN',  4),
     ('/audit',    'fa fa-list-alt', 'Audit Trail',  NULL, 0, 'ADMIN',  5),
+    ('/admin',    'fa fa-user-cog', 'User Mgmt',    NULL, 0, 'ADMIN',  6),
     ('/dashboard', 'fa fa-tachometer', 'Dashboard', NULL, 0, 'DOCTOR', 0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'DOCTOR', 1),
     ('/review',   'fa fa-check-square-o', 'Review', NULL, 0, 'DOCTOR', 2),
@@ -356,6 +357,7 @@ INSERT INTO menu_access (role_id, main_menu_name, sub_menu_name, page_url, can_a
     (1, 'Patients',     NULL, '/patients',  1, 3, 0),
     (1, 'Smart Search', NULL, '/search',    1, 4, 0),
     (1, 'Audit Trail',  NULL, '/audit',     1, 5, 0),
+    (1, 'User Mgmt',    NULL, '/admin',     1, 6, 0),
     (2, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
     (2, 'Ingestion',    NULL, '/upload',    1, 1, 0),
     (2, 'Review',       NULL, '/review',    1, 2, 0),
@@ -676,6 +678,48 @@ DELIMITER //
 CREATE PROCEDURE get_user_facility_id (IN in_user_id BIGINT)
 BEGIN
     SELECT facility_id FROM users WHERE id = in_user_id LIMIT 1;
+END //
+DELIMITER ;
+
+-- Admin user directory: all users for the admin menu, optionally filtered by
+-- facility (tenant admin sees only their facility) and a search term.
+DROP PROCEDURE IF EXISTS get_users;
+DELIMITER //
+CREATE PROCEDURE get_users (
+    IN in_facility_id BIGINT,
+    IN in_term        VARCHAR(120)
+)
+BEGIN
+    SELECT u.id, u.facility_id, f.name AS facility_name, u.username, u.email,
+           u.first_name, u.last_name, u.role_type, u.approved, u.locked,
+           u.must_change_password, u.is_deleted, u.created_on,
+           COUNT(ra.user_id) AS active_sessions
+    FROM users u
+    LEFT JOIN facilities f ON f.id = u.facility_id
+    LEFT JOIN refresh_tokens ra ON ra.user_id = u.id AND ra.revoked = 0
+    WHERE u.is_deleted = 0
+      AND (in_facility_id <= 0 OR u.facility_id = in_facility_id)
+      AND (in_term IS NULL OR in_term = ''
+           OR u.username LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%')
+           OR u.email LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%')
+           OR u.first_name LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%')
+           OR u.last_name LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%'))
+    GROUP BY u.id, u.facility_id, f.name, u.username, u.email, u.first_name,
+             u.last_name, u.role_type, u.approved, u.locked, u.must_change_password,
+             u.is_deleted, u.created_on
+    ORDER BY u.id ASC;
+END //
+DELIMITER ;
+
+-- Approve / un-approve a user account (attribution goes to the audit trail).
+DROP PROCEDURE IF EXISTS approve_user;
+DELIMITER //
+CREATE PROCEDURE approve_user (
+    IN in_id       BIGINT,
+    IN in_approved TINYINT
+)
+BEGIN
+    UPDATE users SET approved = in_approved WHERE id = in_id;
 END //
 DELIMITER ;
 

@@ -98,6 +98,48 @@ BEGIN
 END //
 DELIMITER ;
 
+-- Admin user directory: all users for the admin menu, optionally filtered by
+-- facility (tenant admin sees only their facility) and a search term.
+DROP PROCEDURE IF EXISTS get_users;
+DELIMITER //
+CREATE PROCEDURE get_users (
+    IN in_facility_id BIGINT,
+    IN in_term        VARCHAR(120)
+)
+BEGIN
+    SELECT u.id, u.facility_id, f.name AS facility_name, u.username, u.email,
+           u.first_name, u.last_name, u.role_type, u.approved, u.locked,
+           u.must_change_password, u.is_deleted, u.created_on,
+           COUNT(ra.user_id) AS active_sessions
+    FROM users u
+    LEFT JOIN facilities f ON f.id = u.facility_id
+    LEFT JOIN refresh_tokens ra ON ra.user_id = u.id AND ra.revoked = 0
+    WHERE u.is_deleted = 0
+      AND (in_facility_id <= 0 OR u.facility_id = in_facility_id)
+      AND (in_term IS NULL OR in_term = ''
+           OR u.username LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%')
+           OR u.email LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%')
+           OR u.first_name LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%')
+           OR u.last_name LIKE CONCAT('%', in_term COLLATE utf8mb4_unicode_ci, '%'))
+    GROUP BY u.id, u.facility_id, f.name, u.username, u.email, u.first_name,
+             u.last_name, u.role_type, u.approved, u.locked, u.must_change_password,
+             u.is_deleted, u.created_on
+    ORDER BY u.id ASC;
+END //
+DELIMITER ;
+
+-- Approve / un-approve a user account (attribution goes to the audit trail).
+DROP PROCEDURE IF EXISTS approve_user;
+DELIMITER //
+CREATE PROCEDURE approve_user (
+    IN in_id       BIGINT,
+    IN in_approved TINYINT
+)
+BEGIN
+    UPDATE users SET approved = in_approved WHERE id = in_id;
+END //
+DELIMITER ;
+
 -- ── Audit trail ────────────────────────────────────────────────────────────
 DROP PROCEDURE IF EXISTS get_audit_trail;
 DELIMITER //
