@@ -5,6 +5,7 @@ import api from '../lib/api'
 describe('api module', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    window.sessionStorage.clear()
   })
 
   it('exposes the REST endpoints as functions', () => {
@@ -37,10 +38,12 @@ describe('api module', () => {
     expect(handlers.length).toBeGreaterThan(0)
     handlers.forEach((h) => h.fulfilled(config))
     expect(config.headers.Authorization).toBe('Bearer abc123')
+    expect(window.sessionStorage.getItem('medidocs_token')).toBe('abc123')
   })
 
   it('clears tokens without throwing when none are stored', () => {
     expect(() => clearTokens()).not.toThrow()
+    expect(window.sessionStorage.getItem('medidocs_token')).toBeNull()
     expect(window.localStorage.getItem('medidocs_token')).toBeNull()
   })
 

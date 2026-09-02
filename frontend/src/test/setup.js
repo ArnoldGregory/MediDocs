@@ -19,7 +19,15 @@ if (!('Storage' in window) || !window.localStorage) {
   })
 }
 
+if (!('Storage' in window) || !window.sessionStorage) {
+  Object.defineProperty(window, 'sessionStorage', {
+    value: new MemoryStorage(),
+    configurable: true
+  })
+}
+
 afterEach(() => {
   cleanup()
   window.localStorage.clear()
+  window.sessionStorage.clear()
 })

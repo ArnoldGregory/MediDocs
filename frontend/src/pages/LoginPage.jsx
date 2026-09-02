@@ -47,7 +47,7 @@ export default function LoginPage() {
       const res = await auth.verifyOtp(Number(verify.user_id), otp)
       if (res.success && res.data?.accessToken) {
         setTokens(res.data.accessToken, res.data.refreshToken)
-        localStorage.setItem('medidocs_user', res.data.name || res.data.email || '')
+        sessionStorage.setItem('medidocs_user', res.data.name || res.data.email || '')
         toast.success('Logged in')
         navigate('/upload')
       } else {
@@ -57,6 +57,24 @@ export default function LoginPage() {
       toast.error('Invalid or expired OTP')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleOtpChange = (index, value) => {
+    const digit = value.replace(/\D/g, '').slice(-1)
+    const next = otp.slice(0, index) + digit + otp.slice(index + 1)
+    setOtp(next.slice(0, 4))
+    // Auto-advance to the next box once a digit is entered.
+    if (digit && index < 3) {
+      document.getElementById(`otp-${index + 1}`)?.focus()
+    }
+  }
+
+  const handleOtpKey = (index, e) => {
+    const target = e.target
+    if (e.key === 'Backspace' && !target.value && index > 0) {
+      e.preventDefault()
+      document.getElementById(`otp-${index - 1}`)?.focus()
     }
   }
 
@@ -92,19 +110,29 @@ export default function LoginPage() {
           ) : (
             <form onSubmit={submitOtp} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="otp">One-time code</Label>
-                <Input
-                  id="otp"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  placeholder="6-digit code"
-                  inputMode="numeric"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {verify?.otp ? `Demo OTP: ${verify.otp}` : 'Enter the code from your authenticator.'}
+                <Label htmlFor="otp-0">One-time code</Label>
+                <div className="flex justify-center gap-2" role="group" aria-label="One-time code">
+                  {[0, 1, 2, 3].map((i) => (
+                    <input
+                      key={i}
+                      id={`otp-${i}`}
+                      value={otp[i] ?? ''}
+                      onChange={(e) => handleOtpChange(i, e.target.value)}
+                      onKeyDown={(e) => handleOtpKey(i, e)}
+                      onFocus={(e) => e.target.select()}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={1}
+                      aria-label={`Digit ${i + 1}`}
+                      className="h-14 w-12 rounded-xl border border-input bg-card text-center text-xl font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    />
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground text-center">
+                  {verify?.otp ? `Demo OTP: ${verify.otp}` : 'Enter the 4-digit code from your authenticator.'}
                 </p>
               </div>
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="w-full" disabled={loading || otp.length !== 4}>
                 {loading ? 'Verifying...' : 'Verify'}
               </Button>
               <Button

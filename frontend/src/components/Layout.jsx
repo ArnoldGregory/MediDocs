@@ -83,7 +83,7 @@ export default function Layout({ children }) {
         </nav>
 
         <div className="px-4 py-3 border-t">
-          <div className="text-xs text-muted-foreground truncate mb-2">{localStorage.getItem('medidocs_user')}</div>
+          <div className="text-xs text-muted-foreground truncate mb-2">{sessionStorage.getItem('medidocs_user') ?? localStorage.getItem('medidocs_user')}</div>
           <button
             onClick={logout}
             className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"

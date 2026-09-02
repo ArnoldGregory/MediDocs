@@ -6,6 +6,23 @@ function notifyAuthChange() {
   window.dispatchEvent(new Event('medidocs-auth'))
 }
 
+// Session tokens live in sessionStorage so the login only survives while the
+// browser tab is open. On a fresh tab (e.g. opening localhost again) the user
+// is logged out and must sign in — no auto-login via a stale localStorage.
+const store = {
+  get(key) {
+    return sessionStorage.getItem(key) ?? localStorage.getItem(key)
+  },
+  set(key, value) {
+    sessionStorage.setItem(key, value)
+    if (key === 'medidocs_token' && localStorage.getItem(key)) localStorage.removeItem(key)
+  },
+  remove(key) {
+    sessionStorage.removeItem(key)
+    localStorage.removeItem(key)
+  }
+}
+
 // Decode the JWT payload (base64url) without a library. Returns `null` if the
 // token is malformed. Exposed as `isTokenExpired` for the App auth guard.
 function decodeJwtPayload(token) {
@@ -35,20 +52,20 @@ export function forceLogout() {
 
 // Helper used by the auth module / interceptor to persist + broadcast tokens.
 function setTokens(accessToken, refreshToken) {
-  localStorage.setItem('medidocs_token', accessToken || '')
-  if (refreshToken) localStorage.setItem('medidocs_refresh', refreshToken)
+  store.set('medidocs_token', accessToken || '')
+  if (refreshToken) store.set('medidocs_refresh', refreshToken)
   notifyAuthChange()
 }
 
 function clearTokens() {
-  localStorage.removeItem('medidocs_token')
-  localStorage.removeItem('medidocs_refresh')
-  localStorage.removeItem('medidocs_user')
+  store.remove('medidocs_token')
+  store.remove('medidocs_refresh')
+  store.remove('medidocs_user')
   notifyAuthChange()
 }
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('medidocs_token')
+  const token = store.get('medidocs_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
@@ -57,7 +74,7 @@ api.interceptors.response.use(
   (r) => r,
   (err) => {
     if (err.response?.status === 401 && !err.config?._retried) {
-      const refresh = localStorage.getItem('medidocs_refresh')
+      const refresh = store.get('medidocs_refresh')
       if (refresh) {
         err.config._retried = true
         return api
@@ -75,7 +92,7 @@ api.interceptors.response.use(
           })
       }
       // No refresh token but we had one: the session is gone — clear it.
-      if (localStorage.getItem('medidocs_token')) clearTokens()
+      if (store.get('medidocs_token')) clearTokens()
     }
     // Expired token that could not be refreshed: logout regardless of route.
     if (err.response?.status === 401) forceLogout()
