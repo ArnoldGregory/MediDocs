@@ -91,8 +91,35 @@ def upsert(document_id: str, text: str, metadata: dict, openai_client=None) -> d
 
 
 def search(query: str, top_k: int = 10, openai_client=None) -> list[dict]:
-    """Semantic search across the local index (used for the fallback path)."""
+    """Semantic search over the active index.
+
+    When Pinecone is configured, the live index is queried and results are
+    mapped to the same document_id + metadata shape the local path returns.
+    Without keys, the deterministic local index is searched instead, so the
+    endpoint keeps working offline.
+    """
     q_vec = _embed(query, openai_client)
+
+    if config.has_pinecone():
+        try:
+            from pinecone import Pinecone
+
+            pc = Pinecone(api_key=config.PINECONE_API_KEY)
+            idx = pc.Index(config.PINECONE_INDEX)
+            resp = idx.query(vector=q_vec, top_k=top_k, include_metadata=True)
+            out = []
+            for m in (resp.get("matches") or []):
+                meta = m.get("metadata") or {}
+                out.append({
+                    "score": float(m.get("score") or 0.0),
+                    "id": str(m.get("id") or meta.get("document_id", "")),
+                    "metadata": meta,
+                })
+            return out
+        except Exception:  # noqa: BLE001
+            # Pinecone unreachable: fall back to the local index below.
+            pass
+
     with _lock:
         rows = _load_local()
     if not rows:
