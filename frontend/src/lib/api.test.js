@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { auth, documents, dashboard, patients, menus, audit, search, setTokens, clearTokens } from '../lib/api'
+import { auth, documents, dashboard, patients, menus, audit, search, setTokens, clearTokens, isTokenExpired } from '../lib/api'
 import api from '../lib/api'
 
 describe('api module', () => {
@@ -42,5 +42,26 @@ describe('api module', () => {
   it('clears tokens without throwing when none are stored', () => {
     expect(() => clearTokens()).not.toThrow()
     expect(window.localStorage.getItem('medidocs_token')).toBeNull()
+  })
+
+  it('treats a missing or malformed token as expired', () => {
+    expect(isTokenExpired(null)).toBe(true)
+    expect(isTokenExpired('')).toBe(true)
+    expect(isTokenExpired('not-a-jwt')).toBe(true)
+  })
+
+  it('recognises an expired JWT via its exp claim', () => {
+    // Header.payload.signature — payload is an expired timestamp.
+    const past = Math.floor(Date.now() / 1000) - 3600 // 1h ago
+    const payload = btoa(JSON.stringify({ exp: past }))
+    const token = `e30.${payload}.e30`
+    expect(isTokenExpired(token)).toBe(true)
+  })
+
+  it('accepts a JWT whose exp claim is in the future', () => {
+    const future = Math.floor(Date.now() / 1000) + 3600 // 1h from now
+    const payload = btoa(JSON.stringify({ exp: future }))
+    const token = `e30.${payload}.e30`
+    expect(isTokenExpired(token)).toBe(false)
   })
 })

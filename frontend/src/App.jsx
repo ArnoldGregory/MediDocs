@@ -10,9 +10,17 @@ import PatientsPage from './pages/PatientsPage'
 import AdminPage from './pages/AdminPage'
 import EncountersPage from './pages/EncountersPage'
 import LoginPage from './pages/LoginPage'
+import { clearTokens, isTokenExpired } from './lib/api'
 
 function getToken() {
-  return localStorage.getItem('medidocs_token')
+  const token = localStorage.getItem('medidocs_token')
+  // A token that is present but already expired must not admit the user —
+  // clear it and treat them as logged out so they land on /login.
+  if (token && isTokenExpired(token)) {
+    clearTokens()
+    return null
+  }
+  return token
 }
 
 export default function App() {

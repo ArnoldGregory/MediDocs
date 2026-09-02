@@ -6,6 +6,33 @@ function notifyAuthChange() {
   window.dispatchEvent(new Event('medidocs-auth'))
 }
 
+// Decode the JWT payload (base64url) without a library. Returns `null` if the
+// token is malformed. Exposed as `isTokenExpired` for the App auth guard.
+function decodeJwtPayload(token) {
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const normalized = padded + '='.repeat((4 - (padded.length % 4)) % 4)
+    return JSON.parse(atob(normalized))
+  } catch {
+    return null
+  }
+}
+
+// True when the token is absent, malformed, or its `exp` claim is in the past.
+export function isTokenExpired(token) {
+  if (!token) return true
+  const payload = decodeJwtPayload(token)
+  if (!payload || typeof payload.exp !== 'number') return true
+  return payload.exp * 1000 <= Date.now()
+}
+
+// Force a full sign-out: clear tokens and broadcast so App routes to /login.
+export function forceLogout() {
+  clearTokens()
+}
+
 // Helper used by the auth module / interceptor to persist + broadcast tokens.
 function setTokens(accessToken, refreshToken) {
   localStorage.setItem('medidocs_token', accessToken || '')
@@ -41,13 +68,17 @@ api.interceptors.response.use(
             return api(err.config)
           })
           .catch(() => {
-            clearTokens()
+            // Refresh token also rejected -> session is gone. Force logout so the
+            // user is returned to /login and cannot perform further actions.
+            forceLogout()
             return Promise.reject(err)
           })
       }
       // No refresh token but we had one: the session is gone — clear it.
       if (localStorage.getItem('medidocs_token')) clearTokens()
     }
+    // Expired token that could not be refreshed: logout regardless of route.
+    if (err.response?.status === 401) forceLogout()
     return Promise.reject(err)
   }
 )
