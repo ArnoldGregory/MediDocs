@@ -4,7 +4,7 @@ import { Search as SearchIcon } from 'lucide-react'
 import { search } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
+import { Card, CardContent } from '../components/ui/card'
 import { Badge } from '../components/ui/badge'
 import { Spinner } from '../components/ui/table'
 

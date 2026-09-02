@@ -10,14 +10,12 @@ namespace MediDocs.API.Controllers
     public class DocumentController : Controller
     {
         private readonly ILoggerManager _logger;
-        private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
         private readonly DBHandler _db;
 
-        public DocumentController(ILoggerManager logger, IConfiguration config, IWebHostEnvironment env, DBHandler db)
+        public DocumentController(ILoggerManager logger, IWebHostEnvironment env, DBHandler db)
         {
             _logger = logger;
-            _config = config;
             _env = env;
             _db = db;
         }
@@ -204,7 +202,7 @@ namespace MediDocs.API.Controllers
         {
             try
             {
-                var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocument(facilityId, id);
                 if (dt.Rows.Count == 0) return Forbidden("Document not found in your facility");
                 string storedPath = Convert.ToString(dt.Rows[0]["stored_path"]) ?? "";
@@ -339,8 +337,6 @@ namespace MediDocs.API.Controllers
             }
             return rows;
         }
-
-        private string email => HttpContext.Items["email"]?.ToString() ?? "";
 
         private ActionResult Unauthorized(string msg = "Unauthorized") =>
             StatusCode(StatusCodes.Status401Unauthorized, new { success = false, message = msg, action = "", data = new JObject() });

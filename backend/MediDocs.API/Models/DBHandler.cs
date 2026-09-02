@@ -143,21 +143,7 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_flag", MySqlDbType.Byte) { Value = flag ? (byte)1 : (byte)0 }) > 0;
         }
 
-        public bool GetUserChangePasswordFlag(long userId)
-        {
-            DataTable dt = RunSproc("get_user_change_password_flag",
-                new MySqlParameter("@in_user_id", MySqlDbType.Int64) { Value = userId });
-            if (dt.Rows.Count == 0) return false;
-            return Convert.ToInt16(dt.Rows[0]["must_change_password"]) == 1;
-        }
 
-        public long GetUserFacilityId(long userId)
-        {
-            DataTable dt = RunSproc("get_user_facility_id",
-                new MySqlParameter("@in_user_id", MySqlDbType.Int64) { Value = userId });
-            if (dt.Rows.Count == 0) return 0;
-            return Convert.ToInt64(dt.Rows[0]["facility_id"]);
-        }
 
         // ── Menus (get_menu SP) ────────────────────────────────────────────
         public DataTable GetMenuData(int profileId, string menuType, string mainMenu)

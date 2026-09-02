@@ -637,22 +637,6 @@ BEGIN
 END //
 DELIMITER ;
 
-DROP PROCEDURE IF EXISTS get_user_change_password_flag;
-DELIMITER //
-CREATE PROCEDURE get_user_change_password_flag (IN in_user_id BIGINT)
-BEGIN
-    SELECT must_change_password FROM users WHERE id = in_user_id LIMIT 1;
-END //
-DELIMITER ;
-
-DROP PROCEDURE IF EXISTS get_user_facility_id;
-DELIMITER //
-CREATE PROCEDURE get_user_facility_id (IN in_user_id BIGINT)
-BEGIN
-    SELECT facility_id FROM users WHERE id = in_user_id LIMIT 1;
-END //
-DELIMITER ;
-
 -- Admin user directory: all users for the admin menu, optionally filtered by
 -- facility (tenant admin sees only their facility) and a search term.
 DROP PROCEDURE IF EXISTS get_users;

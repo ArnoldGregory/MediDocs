@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Stethoscope, RefreshCw, Search, Edit3, Save, X, Loader2, ChevronRight, ChevronLeft, Download } from 'lucide-react'
+import { Stethoscope, RefreshCw, Search, Edit3, Save, Loader2, ChevronRight, ChevronLeft, Download } from 'lucide-react'
 import { encounters } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'

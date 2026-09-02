@@ -8,7 +8,6 @@ Text extraction (OCR) layer.
   graceful fallback if no key is configured.
 """
 import base64
-import io
 import os
 
 ALLOWED_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"}
