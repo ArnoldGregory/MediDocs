@@ -1,0 +1,139 @@
+using System.Data;
+using MediDocs.API.Models;
+
+namespace MediDocs.API.Tests;
+
+// Integration tests that exercise DBHandler (and therefore the stored
+// procedures / schema.sql) against a fresh scratch database per run.
+//
+// NOTE: DBHandler's RunSproc swallows exceptions and returns an empty table on
+// failure, so these tests assert on the happy path only — which is exactly what
+// we want to lock down: SP names, parameter binding and seed data.
+public sealed class DBHandlerIntegrationTests : IClassFixture<TestDbFixture>
+{
+    private readonly DBHandler _db;
+
+    public DBHandlerIntegrationTests(TestDbFixture fixture)
+    {
+        _db = fixture.Db;
+    }
+
+    private static string Str(DataRow row, string col) =>
+        Convert.ToString(row[col]) ?? "";
+
+    private static long Long(DataRow row, string col) =>
+        Convert.ToInt64(row[col]);
+
+    // ── Tenancy / seed data ──────────────────────────────────────────────────
+    [Fact]
+    public void GetFacilities_Returns_Seeded_Facilities()
+    {
+        var dt = _db.GetFacilities();
+        Assert.True(dt.Rows.Count >= 2, "expected at least the 2 seeded facilities");
+        var names = dt.Rows.Cast<DataRow>().Select(r => Str(r, "name")).ToList();
+        Assert.Contains("Kenyatta National Hospital", names);
+    }
+
+    [Fact]
+    public void GetDashboardStats_Returns_Single_Row_With_Counts()
+    {
+        var dt = _db.GetDashboardStats(1);
+        Assert.Equal(1, dt.Rows.Count);
+        Assert.True(Long(dt.Rows[0], "total_patients") >= 2, "seeded patients for facility 1");
+        Assert.True(Long(dt.Rows[0], "total_documents") >= 0);
+    }
+
+    [Fact]
+    public void GetDocumentsForStatusCounts_Groups_By_Status()
+    {
+        var dt = _db.GetDocumentsForStatusCounts(1);
+        foreach (DataRow row in dt.Rows)
+            Assert.Matches("^(Pending|Processing|Completed|Failed)$", Str(row, "status"));
+    }
+
+    // ── Auth data (validate_login / menu) ───────────────────────────────────
+    [Fact]
+    public void ValidateLogin_Finds_Admin_By_Email()
+    {
+        var dt = _db.ValidateUserLogin("admin@medidocs.local");
+        Assert.Single(dt.Rows);
+        Assert.Equal("ADMIN", Str(dt.Rows[0], "role_type"));
+    }
+
+    [Fact]
+    public void Menu_Includes_Dashboard_For_Admin()
+    {
+        // get_menu 'main' mode returns the top-level menus for profile (role) 1.
+        var dt = _db.GetMenuData(1, "main", "");
+        var names = dt.Rows.Cast<DataRow>().Select(r => Str(r, "main_menu_name")).ToList();
+        Assert.Contains("Dashboard", names);
+        Assert.Contains("Ingestion", names);
+    }
+
+    // ── Document lifecycle (add → status → retry → delete) ──────────────────
+    [Fact]
+    public void Document_Lifecycle_Roundtrips()
+    {
+        long docId = _db.AddDocument(1, "test.pdf", "uploads/documents/1/test.pdf", "pdf", 1234, "IntegrationTest");
+        Assert.True(docId > 0, "add_document should return a positive id");
+
+        var byId = _db.GetDocument(1, docId);
+        Assert.Single(byId.Rows);
+        Assert.Equal("Pending", Str(byId.Rows[0], "status"));
+
+        Assert.True(_db.RetryDocument(1, docId));
+        Assert.True(_db.UpdateDocumentStatus(docId, "Completed", ocrText: "lorem ipsum"));
+
+        Assert.True(_db.DeleteDocument(1, docId));
+        Assert.Empty(_db.GetDocument(1, docId).Rows);
+    }
+
+    [Fact]
+    public void ClaimPendingDocuments_Only_Claims_Pending()
+    {
+        long a = _db.AddDocument(1, "a.pdf", "uploads/documents/1/a.pdf", "pdf", 1, "T");
+        long b = _db.AddDocument(1, "b.pdf", "uploads/documents/1/b.pdf", "pdf", 1, "T");
+
+        var claimed = _db.ClaimPendingDocuments(100);
+        Assert.Contains(a, claimed);
+        Assert.Contains(b, claimed);
+
+        // A second claim after they became Processing must be empty.
+        Assert.Empty(_db.ClaimPendingDocuments(100));
+    }
+
+    // ── Patients / encounters ────────────────────────────────────────────────
+    [Fact]
+    public void FindOrCreatePatient_Deduplicates_By_National_Id()
+    {
+        long first = _db.FindOrCreatePatient(1, "Test", "Bot", "1990-01-01", "M", "0700000000", "NID-12345");
+        long second = _db.FindOrCreatePatient(1, "Other", "Name", "1999-12-31", "F", "0700111111", "NID-12345");
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void GetPatients_Searches_By_Term()
+    {
+        var dt = _db.GetPatients(1, "Wanjiku");
+        Assert.True(dt.Rows.Count >= 1, "seeded Jane Wanjiku should match");
+        Assert.Contains("Wanjiku", Str(dt.Rows[0], "last_name"));
+    }
+
+    [Fact]
+    public void SearchEncounters_Finds_Malaria_Records()
+    {
+        var dt = _db.SearchEncounters(1, "malaria");
+        Assert.True(dt.Rows.Count >= 1, "seeded malaria encounters should match");
+        Assert.Equal("Malaria (Plasmodium falciparum); Dehydration", Str(dt.Rows[0], "diagnoses"));
+    }
+
+    // ── Audit trail ──────────────────────────────────────────────────────────
+    [Fact]
+    public void AuditTrail_Records_And_Reads_Back()
+    {
+        Assert.True(_db.AddAuditTrail("IntegrationTest", "TEST", "audit roundtrip", "/test", "127.0.0.1", 1));
+        var dt = _db.GetAuditTrail(null, null, 1);
+        Assert.True(dt.Rows.Count >= 1);
+        Assert.Contains(dt.Rows.Cast<DataRow>(), r => Str(r, "action_description") == "audit roundtrip");
+    }
+}
