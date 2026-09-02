@@ -781,6 +781,23 @@ BEGIN
 END //
 DELIMITER ;
 
+-- Save a manually corrected extraction JSON back to the document.
+DROP PROCEDURE IF EXISTS update_document_extraction;
+DELIMITER //
+CREATE PROCEDURE update_document_extraction (
+    IN in_id             BIGINT,
+    IN in_extracted_json LONGTEXT,
+    IN in_updated_by     VARCHAR(120)
+)
+BEGIN
+    UPDATE documents
+    SET extracted_json = in_extracted_json,
+        reviewed_by = in_updated_by,
+        reviewed_on = NOW()
+    WHERE id = in_id;
+END //
+DELIMITER ;
+
 -- Single-row dashboard aggregate scoped to a facility (or 0 = all).
 DROP PROCEDURE IF EXISTS get_dashboard_stats;
 DELIMITER //

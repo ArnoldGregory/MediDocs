@@ -1,11 +1,12 @@
 import React, { useState, useCallback } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { toast } from 'sonner'
-import { UploadCloud, CheckCircle2, XCircle, Loader2, FileText } from 'lucide-react'
+import { UploadCloud, CheckCircle2, XCircle, Loader2, FileText, Save, Undo2 } from 'lucide-react'
 import { documents } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
 import { Badge } from '../components/ui/badge'
+import { Input } from '../components/ui/input'
 import { Spinner } from '../components/ui/table'
 
 export default function UploadPage() {
@@ -188,6 +189,36 @@ function ViewerPanel({ doc }) {
     try { return doc.extracted_json ? JSON.parse(doc.extracted_json) : null } catch { return null }
   })()
   const [preview, setPreview] = useState(null)
+  const [edits, setEdits] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  const confidence = doc.confidence != null ? Math.round(Number(doc.confidence) * 100) : null
+  const confidenceColor = confidence == null ? 'bg-slate-200' : confidence < 40 ? 'bg-red-500' : confidence < 70 ? 'bg-amber-500' : 'bg-emerald-500'
+
+  const startEdit = () => {
+    if (!parsed) return
+    setEdits({ ...parsed, patient: { ...parsed.patient }, encounter: { ...parsed.encounter } })
+  }
+
+  const updateField = (section, key, value) => {
+    setEdits((prev) => ({ ...prev, [section]: { ...prev[section], [key]: value } }))
+  }
+
+  const saveEdits = async () => {
+    setSaving(true)
+    try {
+      await documents.saveExtraction(doc.id, JSON.stringify(edits))
+      toast.success('Extraction corrected and saved')
+      setEdits(null)
+      // Reload the doc to reflect changes
+      const res = await documents.get(doc.id)
+      Object.assign(doc, res.data)
+    } catch {
+      toast.error('Failed to save correction')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const openPreview = async () => {
     try {
@@ -203,6 +234,8 @@ function ViewerPanel({ doc }) {
     setPreview(null)
   }
 
+  const active = edits || parsed
+
   return (
     <div className="space-y-3 border rounded-xl p-4 max-h-[500px] overflow-auto">
       <div className="flex items-center justify-between">
@@ -215,28 +248,64 @@ function ViewerPanel({ doc }) {
         </div>
       </div>
 
+      {/* Confidence bar */}
+      {confidence != null && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-muted-foreground uppercase">Confidence</span>
+            <span className={`font-bold ${confidence < 40 ? 'text-red-600' : confidence < 70 ? 'text-amber-600' : 'text-emerald-600'}`}>
+              {confidence}%
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div className={`h-full rounded-full transition-all ${confidenceColor}`} style={{ width: `${confidence}%` }} />
+          </div>
+          {confidence < 60 && (
+            <p className="text-xs text-amber-600">Low confidence — review the extracted fields below and correct any errors.</p>
+          )}
+        </div>
+      )}
+
       {doc.status === 'Failed' && (
         <p className="text-sm text-red-600">{doc.error_message}</p>
       )}
 
-      {parsed && (
+      {active && (
         <div className="space-y-2">
-          <FieldRow label="First name" value={parsed.patient?.first_name} />
-          <FieldRow label="Last name" value={parsed.patient?.last_name} />
-          <FieldRow label="DOB" value={parsed.patient?.dob} />
-          <FieldRow label="Gender" value={parsed.patient?.gender} />
-          <FieldRow label="Facility" value={parsed.encounter?.facility} />
-          <FieldRow label="Doctor" value={parsed.encounter?.doctor} />
-          <FieldRow label="Symptoms" value={parsed.encounter?.symptoms} multiline />
-          <FieldRow label="Diagnoses" value={parsed.encounter?.diagnoses} multiline />
-          <FieldRow label="Prescriptions" value={parsed.encounter?.prescriptions} multiline />
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground uppercase">Extracted Fields</span>
+            {edits ? (
+              <div className="flex gap-1">
+                <Button size="sm" variant="ghost" onClick={() => setEdits(null)} disabled={saving}>
+                  <Undo2 className="h-3 w-3 mr-1" /> Revert
+                </Button>
+                <Button size="sm" onClick={saveEdits} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700">
+                  {saving ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <Save className="h-3 w-3 mr-1" />}
+                  Save
+                </Button>
+              </div>
+            ) : (
+              <Button size="sm" variant="outline" onClick={startEdit}>Edit</Button>
+            )}
+          </div>
+          <EditableField label="First name" value={active.patient?.first_name} section="patient" field="first_name" edits={edits} update={updateField} />
+          <EditableField label="Last name" value={active.patient?.last_name} section="patient" field="last_name" edits={edits} update={updateField} />
+          <EditableField label="DOB" value={active.patient?.dob} section="patient" field="dob" edits={edits} update={updateField} />
+          <EditableField label="Gender" value={active.patient?.gender} section="patient" field="gender" edits={edits} update={updateField} />
+          <EditableField label="National ID" value={active.patient?.national_id} section="patient" field="national_id" edits={edits} update={updateField} />
+          <EditableField label="Phone" value={active.patient?.phone} section="patient" field="phone" edits={edits} update={updateField} />
+          <EditableField label="Facility" value={active.encounter?.facility} section="encounter" field="facility" edits={edits} update={updateField} />
+          <EditableField label="Doctor" value={active.encounter?.doctor} section="encounter" field="doctor" edits={edits} update={updateField} />
+          <EditableField label="Symptoms" value={active.encounter?.symptoms} section="encounter" field="symptoms" edits={edits} update={updateField} multiline />
+          <EditableField label="Diagnoses" value={active.encounter?.diagnoses} section="encounter" field="diagnoses" edits={edits} update={updateField} multiline />
+          <EditableField label="Prescriptions" value={active.encounter?.prescriptions} section="encounter" field="prescriptions" edits={edits} update={updateField} multiline />
         </div>
       )}
 
-      {!parsed && doc.status === 'Completed' && (
+      {!active && doc.status === 'Completed' && (
         <p className="text-sm">No structured JSON extracted.</p>
       )}
-      {!parsed && (doc.status === 'Pending' || doc.status === 'Processing') && (
+      {!active && (doc.status === 'Pending' || doc.status === 'Processing') && (
         <p className="text-sm text-muted-foreground flex items-center gap-2">
           <Spinner className="h-3 w-3" /> AI extracting...
         </p>
@@ -270,12 +339,33 @@ function ViewerPanel({ doc }) {
   )
 }
 
-function FieldRow({ label, value, multiline }) {
-  if (!value) return null
+function EditableField({ label, value, section, field, edits, update, multiline }) {
+  const displayValue = value ?? ''
+  if (!edits) {
+    if (!displayValue) return null
+    return (
+      <div className="rounded-lg bg-muted/50 p-2">
+        <div className="text-xs font-semibold text-muted-foreground uppercase">{label}</div>
+        <div className={`text-sm mt-0.5 ${multiline ? 'whitespace-pre-wrap' : ''}`}>{displayValue}</div>
+      </div>
+    )
+  }
   return (
-    <div className="rounded-lg bg-muted/50 p-2">
-      <div className="text-xs font-semibold text-muted-foreground uppercase">{label}</div>
-      <div className={`text-sm mt-0.5 ${multiline ? 'whitespace-pre-wrap' : ''}`}>{value}</div>
+    <div className="rounded-lg bg-muted/30 border border-primary/20 p-2">
+      <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">{label}</div>
+      {multiline ? (
+        <textarea
+          value={edits[section]?.[field] ?? ''}
+          onChange={(e) => update(section, field, e.target.value)}
+          className="w-full rounded-md border bg-background px-2 py-1 text-sm resize-y min-h-[60px]"
+        />
+      ) : (
+        <Input
+          value={edits[section]?.[field] ?? ''}
+          onChange={(e) => update(section, field, e.target.value)}
+          className="h-8 text-sm"
+        />
+      )}
     </div>
   )
 }

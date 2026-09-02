@@ -127,6 +127,30 @@ namespace MediDocs.API.Controllers
             catch (Exception ex) { _logger.LogError("Get doc: " + ex.Message); return ServerError(); }
         }
 
+        // =====================================================================
+        // SAVE MANUAL EXTRACTION — inline correction of AI-extracted fields.
+        // =====================================================================
+        [HttpPost("saveextraction")]
+        public ActionResult SaveExtraction([FromQuery] long id, [FromBody] JObject body)
+        {
+            try
+            {
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocument(facilityId, id);
+                if (dt.Rows.Count == 0) return Bad("Document not found");
+
+                var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
+                string json = body["extracted_json"]?.ToString() ?? "{}";
+                _db.UpdateDocumentExtraction(id, json, callerLabel);
+                _db.AddAuditTrail(callerLabel, "EXTRACTION_FIX",
+                    $"Document {id} extraction manually corrected",
+                    Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
+
+                return Ok(new { success = true, message = "Extraction saved", action = "", data = new JObject { { "document_id", id } } });
+            }
+            catch (Exception ex) { _logger.LogError("Save extraction: " + ex.Message); return ServerError(); }
+        }
+
         // Remove a document from the queue: deletes the DB row + the file from
         // disk. Facility-scoped so tenants can only delete their own uploads.
         [HttpDelete("delete")]
