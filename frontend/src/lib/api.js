@@ -54,6 +54,8 @@ api.interceptors.response.use(
 
 export { setTokens, clearTokens }
 
+export default api
+
 export const auth = {
   // Step 1: POST credentials -> { username, user_id, otp } (demo returns OTP inline).
   login: (username, password) =>

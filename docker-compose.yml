@@ -1,0 +1,62 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: medidocs-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_secret
+      MYSQL_DATABASE: medidocs
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # schema.sql has its own CREATE DATABASE/USE and client-processed
+      # DELIMITER blocks, so it can run unmodified as an init script.
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot_secret"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ./backend/MediDocs.API
+    container_name: medidocs-api
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;User ID=root;Password=root_secret;Database=medidocs;
+      Processing__WorkerUrl: http://worker:8010
+      Jwt__Key: MediDocs@SmartCode#SecretKey2026#KenyaPublicHealth
+    volumes:
+      - api_uploads:/app/wwwroot/uploads
+    ports:
+      - "5000:5000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  worker:
+    build: ./worker
+    container_name: medidocs-worker
+    restart: unless-stopped
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PINECONE_API_KEY: ${PINECONE_API_KEY:-}
+    ports:
+      - "8010:8010"
+    depends_on:
+      - mysql
+
+  frontend:
+    build: ./frontend
+    container_name: medidocs-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+
+volumes:
+  mysql_data:
+  api_uploads:

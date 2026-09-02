@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (build + integration tests)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root_secret
+          MYSQL_DATABASE: medidocs
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -proot_secret"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      MEDIDOCS_ROOT_CS: Server=127.0.0.1;Port=3306;User ID=root;Password=root_secret;
+      MEDIDOCS_TEST_CS: Server=127.0.0.1;Port=3306;User ID=root;Password=root_secret;Database=medidocs_test;
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      # The test fixture shells out to the MySQL CLI to apply schema.sql.
+      - name: Install MySQL client
+        run: sudo apt-get update && sudo apt-get install -y mysql-client-core-8.0
+
+      - name: Build
+        working-directory: backend/MediDocs.API
+        run: dotnet build -c Release
+
+      - name: Run integration tests against scratch DB
+        working-directory: backend/MediDocs.API.Tests
+        run: dotnet test -c Release
+
+  worker:
+    name: Worker (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r worker/requirements.txt pytest
+
+      - name: Run tests
+        working-directory: worker
+        env:
+          PYTHONPATH: worker
+        run: python -m pytest tests -v
+
+  frontend:
+    name: Frontend (vitest + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  docker:
+    name: Docker (compose build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build images
+        run: docker compose build

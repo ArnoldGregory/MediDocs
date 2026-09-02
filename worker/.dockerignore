@@ -1,0 +1,6 @@
+__pycache__
+*.pyc
+tests
+local_index.json
+.env
+.git

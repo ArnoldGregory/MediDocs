@@ -1,0 +1,9 @@
+**/bin
+**/obj
+.git
+.github
+database
+docker-compose.yml
+frontend
+worker
+backend/MediDocs.API.Tests
