@@ -11,7 +11,8 @@ const ROUTE_ICONS = {
   '/audit': ListChecks,
   '/search': Search,
   '/patients': Users,
-  '/admin': UserCog
+  '/admin': UserCog,
+  '/encounters': Stethoscope
 }
 
 const FALLBACK_ROUTES = [

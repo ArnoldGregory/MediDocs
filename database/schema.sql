@@ -1065,6 +1065,39 @@ BEGIN
 END //
 DELIMITER ;
 
+-- Single encounter detail with patient demographics.
+DROP PROCEDURE IF EXISTS get_encounter;
+DELIMITER //
+CREATE PROCEDURE get_encounter (IN in_facility_id BIGINT, IN in_id BIGINT)
+BEGIN
+    SELECT e.*, p.first_name, p.last_name, p.patient_number, p.dob, p.gender
+    FROM encounters e
+    LEFT JOIN patients p ON p.id = e.patient_id
+    WHERE e.id = in_id AND (in_facility_id <= 0 OR e.facility_id = in_facility_id)
+    LIMIT 1;
+END //
+DELIMITER ;
+
+-- Update editable encounter fields (doctor, symptoms, diagnoses, prescriptions).
+DROP PROCEDURE IF EXISTS update_encounter;
+DELIMITER //
+CREATE PROCEDURE update_encounter (
+    IN in_id            BIGINT,
+    IN in_doctor        VARCHAR(120),
+    IN in_symptoms      TEXT,
+    IN in_diagnoses     TEXT,
+    IN in_prescriptions TEXT
+)
+BEGIN
+    UPDATE encounters
+    SET doctor = in_doctor,
+        symptoms = in_symptoms,
+        diagnoses = in_diagnoses,
+        prescriptions = in_prescriptions
+    WHERE id = in_id;
+END //
+DELIMITER ;
+
 DROP PROCEDURE IF EXISTS search_encounters;
 DELIMITER //
 CREATE PROCEDURE search_encounters (IN in_facility_id BIGINT, IN in_term VARCHAR(200))

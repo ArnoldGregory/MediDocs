@@ -108,6 +108,13 @@ export const search = {
     api.post('/search/semantic', { query, top_k }).then((r) => r.data)
 }
 
+export const encounters = {
+  list: (params) => api.get('/encounters/list', { params }).then((r) => r.data),
+  get: (id) => api.get('/encounters/get', { params: { id } }).then((r) => r.data),
+  update: (id, payload) => api.post('/encounters/update', payload, { params: { id } }).then((r) => r.data),
+  search: (term) => api.get('/encounters/search', { params: { term } }).then((r) => r.data)
+}
+
 export const audit = {
   trail: (params) => api.get('/audit/trail', { params }).then((r) => r.data)
 }

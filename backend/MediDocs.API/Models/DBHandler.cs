@@ -479,6 +479,23 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_page_size", MySqlDbType.Int32) { Value = pageSize });
         }
 
+        public DataTable GetEncounter(long facilityId, long id)
+        {
+            return RunSproc("get_encounter",
+                new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId },
+                new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id });
+        }
+
+        public bool UpdateEncounter(long id, string doctor, string symptoms, string diagnoses, string prescriptions)
+        {
+            return RunSprocNonQuery("update_encounter",
+                new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id },
+                new MySqlParameter("@in_doctor", MySqlDbType.VarChar, 120) { Value = doctor ?? "" },
+                new MySqlParameter("@in_symptoms", MySqlDbType.LongText) { Value = symptoms ?? "" },
+                new MySqlParameter("@in_diagnoses", MySqlDbType.LongText) { Value = diagnoses ?? "" },
+                new MySqlParameter("@in_prescriptions", MySqlDbType.LongText) { Value = prescriptions ?? "" }) > 0;
+        }
+
         // ── Search (relational fallback) ───────────────────────────────────
         public DataTable SearchEncounters(long facilityId, string term)
         {

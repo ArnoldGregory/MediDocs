@@ -8,6 +8,7 @@ import AuditPage from './pages/AuditPage'
 import SearchPage from './pages/SearchPage'
 import PatientsPage from './pages/PatientsPage'
 import AdminPage from './pages/AdminPage'
+import EncountersPage from './pages/EncountersPage'
 import LoginPage from './pages/LoginPage'
 
 function getToken() {
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/patients" element={<PatientsPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/encounters" element={<EncountersPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Layout>
