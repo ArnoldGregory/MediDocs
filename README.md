@@ -58,9 +58,9 @@ creates tables or procedures at runtime (it only calls stored procedures):
 mysql -u root -p < database/schema.sql
 ```
 
-The split `database/auth_spine.sql` and `database/business_spine.sql` files hold
-the same auth/business procedures grouped for reference; they are **not** needed
-for a fresh deploy (`schema.sql` is complete).
+`schema.sql` is the single, complete source of truth for the schema and every
+stored procedure; it is applied by the integration-test fixture, the Docker
+Compose init, and CI.
 
 ### 2) Backend connection string
 
