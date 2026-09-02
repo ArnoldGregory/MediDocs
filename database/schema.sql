@@ -1056,7 +1056,7 @@ BEGIN
     DECLARE v_offset INT DEFAULT 0;
     SET v_offset = (in_page - 1) * in_page_size;
 
-    SELECT e.*, p.first_name, p.last_name, p.patient_number
+    SELECT e.*, p.first_name, p.last_name, p.patient_number, p.dob, p.gender
     FROM encounters e
     LEFT JOIN patients p ON p.id = e.patient_id
     WHERE (in_facility_id <= 0 OR e.facility_id = in_facility_id)

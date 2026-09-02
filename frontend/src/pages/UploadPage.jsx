@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { toast } from 'sonner'
-import { UploadCloud, CheckCircle2, XCircle, Loader2, FileText, Save, Undo2 } from 'lucide-react'
+import { UploadCloud, CheckCircle2, XCircle, Loader2, FileText, Save, Undo2, Download } from 'lucide-react'
 import { documents } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
@@ -51,9 +51,14 @@ export default function UploadPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Document Ingestion</h1>
-        <p className="text-muted-foreground">Upload scanned PDFs or images of patient records for OCR + AI extraction.</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Document Ingestion</h1>
+          <p className="text-muted-foreground">Upload scanned PDFs or images of patient records for OCR + AI extraction.</p>
+        </div>
+        <a href={documents.exportCsv()} className="inline-flex items-center gap-1 px-3 py-2 text-sm rounded-md border hover:bg-accent">
+          <Download className="h-4 w-4" /> Export CSV
+        </a>
       </div>
 
       {/* Dropzone */}

@@ -288,6 +288,44 @@ namespace MediDocs.API.Controllers
             catch (Exception ex) { _logger.LogError("Review doc: " + ex.Message); return ServerError(); }
         }
 
+        // =====================================================================
+        // CSV EXPORT — bulk download of the document queue for a facility.
+        // =====================================================================
+        [HttpGet("export")]
+        public ActionResult ExportCsv()
+        {
+            try
+            {
+                var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetDocumentsByStatus(facilityId, "", 1, 10000);
+
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("id,file_name,file_type,file_size,status,confidence,uploaded_by,uploaded_on,processed_on,reviewed_by");
+
+                foreach (System.Data.DataRow row in dt.Rows)
+                {
+                    sb.AppendLine(string.Join(",",
+                        CsvEscape(Convert.ToString(row["id"])),
+                        CsvEscape(Convert.ToString(row["file_name"])),
+                        CsvEscape(Convert.ToString(row["file_type"])),
+                        CsvEscape(Convert.ToString(row["file_size"])),
+                        CsvEscape(Convert.ToString(row["status"])),
+                        CsvEscape(Convert.ToString(row["confidence"])),
+                        CsvEscape(Convert.ToString(row["uploaded_by"])),
+                        CsvEscape(Convert.ToString(row["uploaded_on"])),
+                        CsvEscape(Convert.ToString(row["processed_on"])),
+                        CsvEscape(Convert.ToString(row["reviewed_by"]))
+                    ));
+                }
+
+                var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+                return File(bytes, "text/csv", $"documents_export_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            }
+            catch (Exception ex) { _logger.LogError("Export CSV: " + ex.Message); return ServerError(); }
+        }
+
+        private static string CsvEscape(string? v) => string.IsNullOrEmpty(v) ? "" : $"\"{v.Replace("\"", "\"\"")}\"";
+
         // ── Private helpers ──────────────────────────────────────────────────
         private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
         {

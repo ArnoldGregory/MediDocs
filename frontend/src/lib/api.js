@@ -95,7 +95,8 @@ export const documents = {
   reviewQueue: () => api.get('/documents/reviewqueue').then((r) => r.data),
   review: (id, decision) => api.post('/documents/review', null, { params: { id, decision } }).then((r) => r.data),
   download: (id) => api.get('/documents/download', { params: { id }, responseType: 'blob' }).then((r) => r.data),
-  downloadUrl: (id) => `/api/documents/download?id=${id}`
+  downloadUrl: (id) => `/api/documents/download?id=${id}`,
+  exportCsv: () => '/api/documents/export'
 }
 
 export const patients = {
@@ -112,7 +113,8 @@ export const encounters = {
   list: (params) => api.get('/encounters/list', { params }).then((r) => r.data),
   get: (id) => api.get('/encounters/get', { params: { id } }).then((r) => r.data),
   update: (id, payload) => api.post('/encounters/update', payload, { params: { id } }).then((r) => r.data),
-  search: (term) => api.get('/encounters/search', { params: { term } }).then((r) => r.data)
+  search: (term) => api.get('/encounters/search', { params: { term } }).then((r) => r.data),
+  exportCsv: () => '/api/encounters/export'
 }
 
 export const audit = {

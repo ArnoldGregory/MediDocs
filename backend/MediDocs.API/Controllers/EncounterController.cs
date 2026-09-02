@@ -82,6 +82,45 @@ namespace MediDocs.API.Controllers
             catch (Exception ex) { _logger.LogError("Encounters search: " + ex.Message); return ServerError(); }
         }
 
+        [HttpGet("export")]
+        public ActionResult ExportCsv()
+        {
+            try
+            {
+                var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                var dt = _db.GetEncounters(facilityId, 1, 10000);
+
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("id,patient_number,patient_name,dob,gender,facility,doctor,encounter_date,symptoms,diagnoses,prescriptions");
+
+                foreach (System.Data.DataRow row in dt.Rows)
+                {
+                    string fname = Convert.ToString(row["first_name"]) ?? "";
+                    string lname = Convert.ToString(row["last_name"]) ?? "";
+                    string name = $"{fname} {lname}".Trim();
+                    sb.AppendLine(string.Join(",",
+                        CsvEscape(Convert.ToString(row["id"])),
+                        CsvEscape(Convert.ToString(row["patient_number"])),
+                        CsvEscape(name),
+                        CsvEscape(Convert.ToString(row["dob"])),
+                        CsvEscape(Convert.ToString(row["gender"])),
+                        CsvEscape(Convert.ToString(row["facility"])),
+                        CsvEscape(Convert.ToString(row["doctor"])),
+                        CsvEscape(Convert.ToString(row["encounter_date"])),
+                        CsvEscape(Convert.ToString(row["symptoms"])),
+                        CsvEscape(Convert.ToString(row["diagnoses"])),
+                        CsvEscape(Convert.ToString(row["prescriptions"]))
+                    ));
+                }
+
+                var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+                return File(bytes, "text/csv", $"encounters_export_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            }
+            catch (Exception ex) { _logger.LogError("Export encounters CSV: " + ex.Message); return ServerError(); }
+        }
+
+        private static string CsvEscape(string? v) => string.IsNullOrEmpty(v) ? "" : $"\"{v.Replace("\"", "\"\"")}\"";
+
         private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
         {
             var rows = new List<Dictionary<string, object>>();

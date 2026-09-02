@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Stethoscope, RefreshCw, Search, Edit3, Save, X, Loader2, ChevronRight, ChevronLeft } from 'lucide-react'
+import { Stethoscope, RefreshCw, Search, Edit3, Save, X, Loader2, ChevronRight, ChevronLeft, Download } from 'lucide-react'
 import { encounters } from '../lib/api'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card'
@@ -81,9 +81,14 @@ export default function EncountersPage() {
           <h1 className="text-2xl font-bold">Encounters</h1>
           <p className="text-muted-foreground">Clinical encounters linked to patients, viewable and editable.</p>
         </div>
-        <Button variant="ghost" onClick={() => load()} aria-label="Refresh">
-          <RefreshCw className="h-4 w-4 mr-1" /> Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <a href={encounters.exportCsv()} className="inline-flex items-center gap-1 px-3 py-2 text-sm rounded-md border hover:bg-accent">
+            <Download className="h-4 w-4" /> Export CSV
+          </a>
+          <Button variant="ghost" onClick={() => load()} aria-label="Refresh">
+            <RefreshCw className="h-4 w-4 mr-1" /> Refresh
+          </Button>
+        </div>
       </div>
 
       <form onSubmit={search} className="flex gap-2">
