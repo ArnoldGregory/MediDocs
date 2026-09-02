@@ -31,6 +31,7 @@ namespace MediDocs.API.Controllers
         private string OtpRef(long userId) => OTP_REF_PREFIX + userId;
 
         private int MaxLoginAttempts() => _config.GetValue<int>("Security:MaxLoginAttempts", 5);
+        private string OTPDeliveryMode => _config["Security:OTPDelivery"] ?? "Inline";
 
         // =====================================================================
         // LOGIN — step 1. BCrypt password check, then issues OTP.
@@ -90,18 +91,27 @@ namespace MediDocs.API.Controllers
                 string otp = new Random().Next(1000, 10000).ToString();
                 _db.SaveOtp(user.id, user.role_type ?? "CLERK", email, "", otp, OTP_PURPOSE, OtpRef(user.id));
 
-                CaptureAudit(email, "Login", "Password OK - OTP issued", user.facility_id);
+                // Email OTP delivery: enabled only when Security:OTPDelivery = "Email"
+                // AND Security:Smtp:Host is set.  Otherwise we return the OTP inline
+                // (demo mode) so that the system is usable without SMTP credentials.
+                bool emailSent = false;
+                if (OTPDeliveryMode.Equals("Email", StringComparison.OrdinalIgnoreCase))
+                    emailSent = SendOtpEmail(email, otp);
+
+                CaptureAudit(email, "Login", emailSent ? "Password OK - OTP sent by email" : "Password OK - OTP issued", user.facility_id);
 
                 return Ok(new
                 {
                     success = true,
-                    message = "Password verified - enter OTP to complete login",
+                    message = emailSent
+                        ? "Password verified — check your email for the OTP code"
+                        : "Password verified - enter OTP to complete login",
                     action = "VerifyOTP",
                     data = new JObject
                     {
                         { "username", username },
                         { "user_id", user.id.ToString() },
-                        { "otp", otp } // demo: inline (no email/SMS dispatch)
+                        { "otp", emailSent ? (string?)null : otp }
                     }
                 });
             }
@@ -340,6 +350,43 @@ namespace MediDocs.API.Controllers
         {
             _db.AddAuditTrail(user, action, description,
                 Request.Path.ToString(), HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
+        }
+
+        // Sends the OTP by email via SMTP (System.Net.Mail). Returns false when
+        // SMTP isn't configured or the send fails, so the caller can fall back to
+        // the inline demo flow instead of locking the user out.
+        private bool SendOtpEmail(string to, string otp)
+        {
+            try
+            {
+                string host = _config["Security:Smtp:Host"] ?? "";
+                if (string.IsNullOrWhiteSpace(host)) return false;
+
+                int port = _config.GetValue<int?>("Security:Smtp:Port") ?? 587;
+                string sender = _config["Security:Smtp:Sender"] ?? "no-reply@medidocs.local";
+                string username = _config["Security:Smtp:Username"] ?? sender;
+                string password = _config["Security:Smtp:Password"] ?? "";
+
+                using var smtp = new System.Net.Mail.SmtpClient(host, port)
+                {
+                    EnableSsl = port == 465 || port == 587,
+                    Credentials = new System.Net.NetworkCredential(username, password),
+                    Timeout = 15000
+                };
+                using var msg = new System.Net.Mail.MailMessage(sender, to)
+                {
+                    Subject = "MediDocs login code",
+                    Body = $"Your MediDocs one-time login code is: {otp}\n\nThis code expires in 10 minutes. If you did not request it, please ignore this email.",
+                    IsBodyHtml = false
+                };
+                smtp.Send(msg);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("SendOtpEmail: " + ex.Message);
+                return false;
+            }
         }
 
         private ActionResult Bad(string msg) =>
