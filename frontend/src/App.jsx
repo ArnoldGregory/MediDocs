@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
+import DashboardPage from './pages/DashboardPage'
 import UploadPage from './pages/UploadPage'
 import AuditPage from './pages/AuditPage'
 import SearchPage from './pages/SearchPage'
@@ -39,12 +40,13 @@ export default function App() {
   return (
     <Layout>
       <Routes location={location}>
-        <Route path="/" element={<Navigate to="/upload" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/upload" element={<UploadPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/patients" element={<PatientsPage />} />
-        <Route path="*" element={<Navigate to="/upload" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Layout>
   )

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Upload, ListChecks, Search, Users, LogOut, Stethoscope } from 'lucide-react'
+import { LayoutDashboard, Upload, ListChecks, Search, Users, LogOut, Stethoscope } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { menus, clearTokens } from '../lib/api'
 
 const ROUTE_ICONS = {
+  '/dashboard': LayoutDashboard,
   '/upload': Upload,
   '/audit': ListChecks,
   '/search': Search,
@@ -12,6 +13,7 @@ const ROUTE_ICONS = {
 }
 
 const FALLBACK_ROUTES = [
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/upload', label: 'Ingestion', icon: Upload },
   { to: '/patients', label: 'Patients', icon: Users }
 ]

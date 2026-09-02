@@ -347,6 +347,12 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId });
         }
 
+        public DataTable GetDashboardStats(long facilityId)
+        {
+            return RunSproc("get_dashboard_stats",
+                new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId });
+        }
+
         public bool UpdateDocumentStatus(long id, string status, string? ocrText = null, string? extractedJson = null, string? errorMessage = null, long? encounterId = null, long? patientId = null)
         {
             return RunSprocNonQuery("update_document_status",

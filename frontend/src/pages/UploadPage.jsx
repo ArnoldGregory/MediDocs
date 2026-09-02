@@ -187,12 +187,32 @@ function ViewerPanel({ doc }) {
   const parsed = (() => {
     try { return doc.extracted_json ? JSON.parse(doc.extracted_json) : null } catch { return null }
   })()
+  const [preview, setPreview] = useState(null)
+
+  const openPreview = async () => {
+    try {
+      const blob = await documents.download(doc.id)
+      setPreview({ url: URL.createObjectURL(blob), name: doc.file_name, type: blob.type })
+    } catch {
+      toast.error('Failed to load original file')
+    }
+  }
+
+  const closePreview = () => {
+    if (preview) URL.revokeObjectURL(preview.url)
+    setPreview(null)
+  }
 
   return (
     <div className="space-y-3 border rounded-xl p-4 max-h-[500px] overflow-auto">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">#{doc.id}</span>
-        <Badge status={doc.status}>{doc.status}</Badge>
+        <div className="flex items-center gap-2">
+          <button onClick={openPreview} className="text-xs px-2 py-1 rounded-md border border-sky-200 text-sky-700 hover:bg-sky-50">
+            View original
+          </button>
+          <Badge status={doc.status}>{doc.status}</Badge>
+        </div>
       </div>
 
       {doc.status === 'Failed' && (
@@ -226,6 +246,24 @@ function ViewerPanel({ doc }) {
         <div className="pt-2">
           <div className="text-xs font-semibold text-muted-foreground uppercase mb-1">OCR text</div>
           <pre className="text-xs bg-muted rounded-lg p-3 whitespace-pre-wrap max-h-60 overflow-auto">{doc.ocr_text}</pre>
+        </div>
+      )}
+
+      {preview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onClick={closePreview}>
+          <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b">
+              <span className="text-sm font-medium truncate">{preview.name}</span>
+              <button onClick={closePreview} className="text-xs px-2 py-1 rounded-md border hover:bg-muted">Close</button>
+            </div>
+            <div className="flex-1 overflow-auto">
+              {preview.type === 'application/pdf' ? (
+                <iframe title={preview.name} src={preview.url} className="w-full h-[70vh]" />
+              ) : (
+                <img src={preview.url} alt={preview.name} className="mx-auto p-4" />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

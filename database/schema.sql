@@ -327,13 +327,16 @@ SELECT id, role_id FROM users WHERE role_id IS NOT NULL;
 -- so reset-then-insert keeps re-runs idempotent.
 DELETE FROM menu_access_data;
 INSERT INTO menu_access_data (page_url, menu_icon, main_menu_name, sub_menu_name, sub_menu_order, menu_type, menu_order) VALUES
+    ('/dashboard', 'fa fa-tachometer', 'Dashboard',   NULL, 0, 'ADMIN',  0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'ADMIN',  1),
     ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'ADMIN',  2),
     ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'ADMIN',  3),
     ('/audit',    'fa fa-list-alt', 'Audit Trail',  NULL, 0, 'ADMIN',  4),
+    ('/dashboard', 'fa fa-tachometer', 'Dashboard', NULL, 0, 'DOCTOR', 0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'DOCTOR', 1),
     ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'DOCTOR', 2),
     ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'DOCTOR', 3),
+    ('/dashboard', 'fa fa-tachometer', 'Dashboard', NULL, 0, 'CLERK',  0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'CLERK',  1),
     ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'CLERK',  2);
 
@@ -342,15 +345,18 @@ INSERT INTO menu_access_data (page_url, menu_icon, main_menu_name, sub_menu_name
 -- ---------------------------------------------------------------------------
 DELETE FROM menu_access;
 INSERT INTO menu_access (role_id, main_menu_name, sub_menu_name, page_url, can_access, menu_order, sub_menu_order) VALUES
-    (1, 'Ingestion',    NULL, '/upload',   1, 1, 0),
-    (1, 'Patients',     NULL, '/patients', 1, 2, 0),
-    (1, 'Smart Search', NULL, '/search',   1, 3, 0),
-    (1, 'Audit Trail',  NULL, '/audit',    1, 4, 0),
-    (2, 'Ingestion',    NULL, '/upload',   1, 1, 0),
-    (2, 'Patients',     NULL, '/patients', 1, 2, 0),
-    (2, 'Smart Search', NULL, '/search',   1, 3, 0),
-    (3, 'Ingestion',    NULL, '/upload',   1, 1, 0),
-    (3, 'Patients',     NULL, '/patients', 1, 2, 0);
+    (1, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
+    (1, 'Ingestion',    NULL, '/upload',    1, 1, 0),
+    (1, 'Patients',     NULL, '/patients',  1, 2, 0),
+    (1, 'Smart Search', NULL, '/search',    1, 3, 0),
+    (1, 'Audit Trail',  NULL, '/audit',     1, 4, 0),
+    (2, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
+    (2, 'Ingestion',    NULL, '/upload',    1, 1, 0),
+    (2, 'Patients',     NULL, '/patients',  1, 2, 0),
+    (2, 'Smart Search', NULL, '/search',    1, 3, 0),
+    (3, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
+    (3, 'Ingestion',    NULL, '/upload',    1, 1, 0),
+    (3, 'Patients',     NULL, '/patients',  1, 2, 0);
 
 -- ---------------------------------------------------------------------------
 -- GET_MENU stored procedure — identical logic to RizikiAPI's get_menu.
@@ -750,6 +756,31 @@ BEGIN
     SELECT status, COUNT(*) AS cnt FROM documents
     WHERE (in_facility_id <= 0 OR facility_id = in_facility_id)
     GROUP BY status;
+END //
+DELIMITER ;
+
+-- Single-row dashboard aggregate scoped to a facility (or 0 = all).
+DROP PROCEDURE IF EXISTS get_dashboard_stats;
+DELIMITER //
+CREATE PROCEDURE get_dashboard_stats (IN in_facility_id BIGINT)
+BEGIN
+    SELECT
+        (SELECT COUNT(*) FROM documents
+         WHERE in_facility_id <= 0 OR facility_id = in_facility_id) AS total_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Pending' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS pending_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Processing' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS processing_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Completed' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS completed_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Failed' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS failed_documents,
+        (SELECT COUNT(*) FROM patients
+         WHERE in_facility_id <= 0 OR facility_id = in_facility_id) AS total_patients,
+        (SELECT COUNT(*) FROM encounters
+         WHERE in_facility_id <= 0 OR facility_id = in_facility_id) AS total_encounters,
+        (SELECT COUNT(*) FROM documents
+         WHERE DATE(processed_on) = CURDATE() AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS processed_today;
 END //
 DELIMITER ;
 

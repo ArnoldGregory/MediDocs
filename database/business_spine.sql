@@ -191,6 +191,31 @@ BEGIN
 END //
 DELIMITER ;
 
+-- Single-row dashboard aggregate scoped to a facility (or 0 = all).
+DROP PROCEDURE IF EXISTS get_dashboard_stats;
+DELIMITER //
+CREATE PROCEDURE get_dashboard_stats (IN in_facility_id BIGINT)
+BEGIN
+    SELECT
+        (SELECT COUNT(*) FROM documents
+         WHERE in_facility_id <= 0 OR facility_id = in_facility_id) AS total_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Pending' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS pending_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Processing' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS processing_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Completed' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS completed_documents,
+        (SELECT COUNT(*) FROM documents
+         WHERE status = 'Failed' AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS failed_documents,
+        (SELECT COUNT(*) FROM patients
+         WHERE in_facility_id <= 0 OR facility_id = in_facility_id) AS total_patients,
+        (SELECT COUNT(*) FROM encounters
+         WHERE in_facility_id <= 0 OR facility_id = in_facility_id) AS total_encounters,
+        (SELECT COUNT(*) FROM documents
+         WHERE DATE(processed_on) = CURDATE() AND (in_facility_id <= 0 OR facility_id = in_facility_id)) AS processed_today;
+END //
+DELIMITER ;
+
 DROP PROCEDURE IF EXISTS update_document_status;
 DELIMITER //
 CREATE PROCEDURE update_document_status (
