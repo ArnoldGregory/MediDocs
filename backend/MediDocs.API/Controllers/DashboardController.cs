@@ -26,25 +26,9 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDashboardStats(facilityId);
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt) });
             }
-            catch (Exception ex) { _logger.LogError("Dashboard stats: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Dashboard stats: " + ex.Message); return ApiResponses.ServerError(); }
         }
-
-        private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
-        {
-            var rows = new List<Dictionary<string, object>>();
-            foreach (System.Data.DataRow row in dt.Rows)
-            {
-                var dict = new Dictionary<string, object>();
-                foreach (System.Data.DataColumn col in dt.Columns)
-                    dict[col.ColumnName] = row[col] == DBNull.Value ? null! : row[col];
-                rows.Add(dict);
-            }
-            return rows;
-        }
-
-        private ActionResult ServerError() =>
-            StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Server error", action = "", data = new JObject() });
     }
 }

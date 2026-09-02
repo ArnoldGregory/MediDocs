@@ -49,6 +49,15 @@ export default function UploadPage() {
     setSelected(res.data)
   }
 
+  const handleExport = async () => {
+    try {
+      await documents.exportCsv()
+      toast.success('CSV export downloaded')
+    } catch {
+      toast.error('Failed to export CSV')
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -56,9 +65,12 @@ export default function UploadPage() {
           <h1 className="text-2xl font-bold">Document Ingestion</h1>
           <p className="text-muted-foreground">Upload scanned PDFs or images of patient records for OCR + AI extraction.</p>
         </div>
-        <a href={documents.exportCsv()} className="inline-flex items-center gap-1 px-3 py-2 text-sm rounded-md border hover:bg-accent">
+        <button
+          onClick={handleExport}
+          className="inline-flex items-center gap-1 px-3 py-2 text-sm rounded-md border hover:bg-accent"
+        >
           <Download className="h-4 w-4" /> Export CSV
-        </a>
+        </button>
       </div>
 
       {/* Dropzone */}

@@ -569,15 +569,6 @@ DELIMITER ;
 -- documents / patients / encounters / search / audit / claim.
 -- ===========================================================================
 
-DROP PROCEDURE IF EXISTS get_facilities;
-DELIMITER //
-CREATE PROCEDURE get_facilities ()
-BEGIN
-    SELECT id, facility_code, name, phone, email, address, is_active, created_on
-    FROM facilities WHERE is_active = 1 ORDER BY name;
-END //
-DELIMITER ;
-
 DROP PROCEDURE IF EXISTS get_facility;
 DELIMITER //
 CREATE PROCEDURE get_facility (IN in_id BIGINT)

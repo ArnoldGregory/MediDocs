@@ -14,8 +14,7 @@ namespace MediDocs.API.Middlewares
             "/api/auth/login",
             "/api/auth/otpverify",
             "/api/auth/refreshtoken",
-            "/api/auth/resetpassword",
-            "/api/auth/resendotp"
+            "/api/auth/resetpassword"
         };
 
         public JwtMiddleware(RequestDelegate next, IConfiguration config, ILoggerManager logger)

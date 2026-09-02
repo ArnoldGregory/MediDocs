@@ -46,7 +46,7 @@ namespace MediDocs.API.Controllers
                 string password = body["password"]?.ToString() ?? "";
                 if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
                 {
-                    return Bad("username and password are required");
+                    return ApiResponses.Bad("username and password are required");
                 }
 
                 DataTable userDt = _db.ValidateUserLogin(username);
@@ -55,7 +55,7 @@ namespace MediDocs.API.Controllers
                 {
                     _db.LogLoginAttempt(username, "USER", false, MaxLoginAttempts());
                     CaptureAudit(username, "Invalid Login", "User not found", 0);
-                    return Forbidden("Invalid credentials");
+                    return ApiResponses.Forbidden("Invalid credentials");
                 }
 
                 if (!BCrypt.Net.BCrypt.Verify(password, user.password ?? ""))
@@ -66,14 +66,14 @@ namespace MediDocs.API.Controllers
                     DataTable recheck = _db.ValidateUserLoginById(user.id);
                     UserRow? now = GetUser(recheck);
                     if (now?.locked == true)
-                        return Forbidden("Account is locked after too many failed attempts. Contact administrator.");
-                    return Forbidden("Invalid credentials");
+                        return ApiResponses.Forbidden("Account is locked after too many failed attempts. Contact administrator.");
+                    return ApiResponses.Forbidden("Invalid credentials");
                 }
 
                 _db.LogLoginAttempt(user.email ?? username, user.role_type ?? "USER", true, MaxLoginAttempts());
 
-                if (user.locked) return Forbidden("Account is locked");
-                if (!user.approved) return Forbidden("Account is not approved");
+                if (user.locked) return ApiResponses.Forbidden("Account is locked");
+                if (!user.approved) return ApiResponses.Forbidden("Account is not approved");
 
                 string name = (user.first_name ?? "") + " " + (user.last_name ?? "");
                 string email = user.email ?? "";
@@ -118,7 +118,7 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("Login: " + ex.Message + " - " + ex.StackTrace);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -134,17 +134,17 @@ namespace MediDocs.API.Controllers
                 string otp = body["otp"]?.ToString() ?? "";
                 long userId = Convert.ToInt64(body["user_id"]?.ToString() ?? "0");
                 if (string.IsNullOrEmpty(otp) || userId == 0)
-                    return Bad("otp and user_id are required");
+                    return ApiResponses.Bad("otp and user_id are required");
 
                 DataTable userDt = _db.ValidateUserLoginById(userId);
                 UserRow? user = GetUser(userDt);
-                if (user == null) return Forbidden("User not found");
+                if (user == null) return ApiResponses.Forbidden("User not found");
 
                 DataTable otpDt = _db.VerifyOtp(user.email ?? "", otp, OtpRef(userId), OTP_PURPOSE);
                 if (otpDt.Rows.Count == 0 || Convert.ToInt16(otpDt.Rows[0]["valid"]) != 1)
-                    return Forbidden("Invalid or expired OTP");
+                    return ApiResponses.Forbidden("Invalid or expired OTP");
                 if (Convert.ToInt64(otpDt.Rows[0]["user_id"]) != userId)
-                    return Forbidden("Invalid or expired OTP");
+                    return ApiResponses.Forbidden("Invalid or expired OTP");
 
                 string name = (user.first_name ?? "") + " " + (user.last_name ?? "");
                 string email = user.email ?? "";
@@ -191,7 +191,7 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("OTPVerify: " + ex.Message + " - " + ex.StackTrace);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -206,18 +206,18 @@ namespace MediDocs.API.Controllers
             {
                 string refreshToken = body["refreshToken"]?.ToString() ?? "";
                 if (string.IsNullOrEmpty(refreshToken))
-                    return Bad("refreshToken is required");
+                    return ApiResponses.Bad("refreshToken is required");
 
                 var jwt = new JwtUtilsHandler(_logger, _config, _db);
                 long userId = jwt.ValidateRefreshToken(refreshToken);
-                if (userId == 0) return Unauthorized("Invalid or expired refresh token");
+                if (userId == 0) return ApiResponses.Unauthorized("Invalid or expired refresh token");
 
                 string ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 jwt.RevokeRefreshToken(refreshToken, ip);
 
                 DataTable userDt = _db.ValidateUserLoginById(userId);
                 UserRow? user = GetUser(userDt);
-                if (user == null) return Unauthorized("User not found");
+                if (user == null) return ApiResponses.Unauthorized("User not found");
 
                 string name = (user.first_name ?? "") + " " + (user.last_name ?? "");
                 var claims = new JObject
@@ -240,7 +240,7 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("RefreshToken: " + ex.Message);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -255,7 +255,7 @@ namespace MediDocs.API.Controllers
                 var (userId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 if (userId == 0)
                     userId = Convert.ToInt64(body["user_id"]?.ToString() ?? "0");
-                if (userId == 0) return Bad("user_id is required");
+                if (userId == 0) return ApiResponses.Bad("user_id is required");
 
                 var jwt = new JwtUtilsHandler(_logger, _config, _db);
                 jwt.RevokeAllUserTokens(userId);
@@ -267,7 +267,7 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("Logout: " + ex.Message);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -280,19 +280,19 @@ namespace MediDocs.API.Controllers
             try
             {
                 var (userId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
-                if (userId == 0) return Unauthorized("Not authenticated");
+                if (userId == 0) return ApiResponses.Unauthorized("Not authenticated");
 
                 string oldPassword = body["password"]?.ToString() ?? "";
                 string newPassword = body["newpassword"]?.ToString() ?? "";
                 string confirm = body["confirmpassword"]?.ToString() ?? "";
-                if (newPassword != confirm) return Bad("Passwords do not match");
-                if (newPassword.Length < 8) return Bad("Password must be at least 8 characters");
+                if (newPassword != confirm) return ApiResponses.Bad("Passwords do not match");
+                if (newPassword.Length < 8) return ApiResponses.Bad("Password must be at least 8 characters");
 
                 DataTable userDt = _db.ValidateUserLoginById(userId);
                 UserRow? user = GetUser(userDt);
-                if (user == null) return Forbidden("User not found");
+                if (user == null) return ApiResponses.Forbidden("User not found");
                 if (!BCrypt.Net.BCrypt.Verify(oldPassword, user.password ?? ""))
-                    return Forbidden("Wrong current password");
+                    return ApiResponses.Forbidden("Wrong current password");
 
                 _db.UpdateUserPassword(userId, BCrypt.Net.BCrypt.HashPassword(newPassword, 11));
                 _db.SetMustChangePassword(userId, false);
@@ -302,7 +302,7 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("ChangePassword: " + ex.Message);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -317,11 +317,11 @@ namespace MediDocs.API.Controllers
             {
                 string username = body["username"]?.ToString()?.Trim() ?? "";
                 if (string.IsNullOrEmpty(username))
-                    return Bad("username/email is required");
+                    return ApiResponses.Bad("username/email is required");
 
                 DataTable userDt = _db.ValidateUserLogin(username);
                 UserRow? user = GetUser(userDt);
-                if (user == null) return NotFound(new { success = false, message = "No account found", action = "", data = new JObject() });
+                if (user == null) return ApiResponses.NotFound(new { success = false, message = "No account found", action = "", data = new JObject() });
 
                 string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
                 string temp = new string(Enumerable.Repeat(chars, 10).Select(s => s[new Random().Next(s.Length)]).ToArray());
@@ -341,7 +341,7 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("ResetPassword: " + ex.Message);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -388,20 +388,5 @@ namespace MediDocs.API.Controllers
                 return false;
             }
         }
-
-        private ActionResult Bad(string msg) =>
-            StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult NotFound(JObject payload) =>
-            StatusCode(StatusCodes.Status404NotFound, payload);
-
-        private ActionResult Forbidden(string msg) =>
-            StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult Unauthorized(string msg = "Unauthorized") =>
-            StatusCode(StatusCodes.Status401Unauthorized, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult ServerError() =>
-            StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Server error", action = "", data = new JObject() });
     }
 }

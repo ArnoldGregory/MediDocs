@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { auth, documents, dashboard, patients, menus, audit, search, setTokens, clearTokens, isTokenExpired } from '../lib/api'
+import { auth, documents, dashboard, patients, menus, search, setTokens, clearTokens, isTokenExpired } from '../lib/api'
 import api from '../lib/api'
 
 describe('api module', () => {
@@ -11,7 +11,6 @@ describe('api module', () => {
   it('exposes the REST endpoints as functions', () => {
     expect(auth.login).toBeTypeOf('function')
     expect(auth.verifyOtp).toBeTypeOf('function')
-    expect(auth.logout).toBeTypeOf('function')
     expect(documents.upload).toBeTypeOf('function')
     expect(documents.del).toBeTypeOf('function')
     expect(documents.retry).toBeTypeOf('function')
@@ -19,12 +18,7 @@ describe('api module', () => {
     expect(menus.get).toBeTypeOf('function')
     expect(patients.list).toBeTypeOf('function')
     expect(search.semantic).toBeTypeOf('function')
-    expect(audit.trail).toBeTypeOf('function')
     expect(dashboard.stats).toBeTypeOf('function')
-  })
-
-  it('builds a download URL from an id', () => {
-    expect(documents.downloadUrl(42)).toBe('/api/documents/download?id=42')
   })
 
   it('uses /api as the axios baseURL', () => {

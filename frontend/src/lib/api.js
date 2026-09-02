@@ -110,12 +110,29 @@ export const auth = {
     api.post('/auth/login', { username, password }).then((r) => r.data),
   // Step 2: verify OTP -> { accessToken, refreshToken, user_id, profile_id, ... }
   verifyOtp: (userId, otp) =>
-    api.post('/auth/otpverify', { user_id: userId, otp }).then((r) => r.data),
-  logout: () => api.post('/auth/logout').then((r) => r.data)
+    api.post('/auth/otpverify', { user_id: userId, otp }).then((r) => r.data)
 }
 
 export const menus = {
   get: () => api.get('/menus').then((r) => r.data)
+}
+
+// Trigger a browser download of an authenticated GET that returns a file.
+// Uses the shared axios instance (attaches the Bearer token) instead of a
+// plain <a href>, which would navigate without the Authorization header and
+// get a 401 from the JWT middleware.
+function downloadFile(url, filename) {
+  return api.get(url, { responseType: 'blob' }).then((res) => {
+    const blobUrl = URL.createObjectURL(res.data)
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 0)
+    return true
+  })
 }
 
 export const documents = {
@@ -143,8 +160,7 @@ export const documents = {
   reviewQueue: () => api.get('/documents/reviewqueue').then((r) => r.data),
   review: (id, decision) => api.post('/documents/review', null, { params: { id, decision } }).then((r) => r.data),
   download: (id) => api.get('/documents/download', { params: { id }, responseType: 'blob' }).then((r) => r.data),
-  downloadUrl: (id) => `/api/documents/download?id=${id}`,
-  exportCsv: () => '/api/documents/export'
+  exportCsv: (filename = 'documents_export.csv') => downloadFile('/documents/export', filename)
 }
 
 export const patients = {
@@ -162,11 +178,7 @@ export const encounters = {
   get: (id) => api.get('/encounters/get', { params: { id } }).then((r) => r.data),
   update: (id, payload) => api.post('/encounters/update', payload, { params: { id } }).then((r) => r.data),
   search: (term) => api.get('/encounters/search', { params: { term } }).then((r) => r.data),
-  exportCsv: () => '/api/encounters/export'
-}
-
-export const audit = {
-  trail: (params) => api.get('/audit/trail', { params }).then((r) => r.data)
+  exportCsv: (filename = 'encounters_export.csv') => downloadFile('/encounters/export', filename)
 }
 
 export const dashboard = {

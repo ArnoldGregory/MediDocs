@@ -48,6 +48,15 @@ export default function EncountersPage() {
     }
   }
 
+  const handleExport = async () => {
+    try {
+      await encounters.exportCsv()
+      toast.success('CSV export downloaded')
+    } catch {
+      toast.error('Failed to export CSV')
+    }
+  }
+
   const startEdit = () => {
     if (!selected) return
     setEditing({
@@ -83,9 +92,12 @@ export default function EncountersPage() {
           <p className="text-muted-foreground">Clinical encounters linked to patients, viewable and editable.</p>
         </div>
         <div className="flex items-center gap-2">
-          <a href={encounters.exportCsv()} className="inline-flex items-center gap-1 px-3 py-2 text-sm rounded-md border hover:bg-accent">
+          <button
+            onClick={handleExport}
+            className="inline-flex items-center gap-1 px-3 py-2 text-sm rounded-md border hover:bg-accent"
+          >
             <Download className="h-4 w-4" /> Export CSV
-          </a>
+          </button>
           <Button variant="ghost" onClick={() => load()} aria-label="Refresh">
             <RefreshCw className="h-4 w-4 mr-1" /> Refresh
           </Button>

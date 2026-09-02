@@ -70,7 +70,7 @@ namespace MediDocs.API.Controllers
                             var doc = _db.GetDocument(facilityId, docId);
                             if (doc.Rows.Count == 0) continue;
 
-                            var row = ToRows(doc)[0];
+                            var row = ApiResponses.ToRows(doc)[0];
                             row["_semantic_score"] = Math.Round(score, 4);
                             hits.Add(row);
 
@@ -81,7 +81,7 @@ namespace MediDocs.API.Controllers
                             {
                                 var pat = _db.GetPatient(facilityId, patientId);
                                 if (pat.Rows.Count > 0)
-                                    row["patient"] = ToRows(pat)[0];
+                                    row["patient"] = ApiResponses.ToRows(pat)[0];
                             }
                         }
                     }
@@ -95,7 +95,7 @@ namespace MediDocs.API.Controllers
                 // Relational fallback (works without the Python worker)
                 var rel = _db.SearchEncounters(facilityId, req.query);
                 var seen = new HashSet<long>();
-                foreach (var r in ToRows(rel))
+                foreach (var r in ApiResponses.ToRows(rel))
                 {
                     long eid = Convert.ToInt64(r["id"]);
                     if (!seen.Add(eid)) continue;
@@ -107,24 +107,8 @@ namespace MediDocs.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError("Semantic: " + ex.Message + " - " + ex.StackTrace);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
-
-        private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
-        {
-            var rows = new List<Dictionary<string, object>>();
-            foreach (System.Data.DataRow row in dt.Rows)
-            {
-                var dict = new Dictionary<string, object>();
-                foreach (System.Data.DataColumn col in dt.Columns)
-                    dict[col.ColumnName] = row[col] == DBNull.Value ? null! : row[col];
-                rows.Add(dict);
-            }
-            return rows;
-        }
-
-        private ActionResult ServerError() =>
-            StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Server error", action = "", data = new JObject() });
     }
 }

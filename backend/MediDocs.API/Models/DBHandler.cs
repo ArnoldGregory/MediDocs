@@ -89,11 +89,6 @@ namespace MediDocs.API.Models
         }
 
         // ── Facilities (tenant) ────────────────────────────────────────────
-        public DataTable GetFacilities()
-        {
-            return RunSproc("get_facilities");
-        }
-
         public DataTable GetFacility(long id)
         {
             return RunSproc("get_facility",

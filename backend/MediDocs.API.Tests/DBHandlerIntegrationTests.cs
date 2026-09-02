@@ -28,15 +28,6 @@ public sealed class DBHandlerIntegrationTests : IClassFixture<TestDbFixture>
 
     // ── Tenancy / seed data ──────────────────────────────────────────────────
     [Fact]
-    public void GetFacilities_Returns_Seeded_Facilities()
-    {
-        var dt = _db.GetFacilities();
-        Assert.True(dt.Rows.Count >= 2, "expected at least the 2 seeded facilities");
-        var names = dt.Rows.Cast<DataRow>().Select(r => Str(r, "name")).ToList();
-        Assert.Contains("Kenyatta National Hospital", names);
-    }
-
-    [Fact]
     public void GetDashboardStats_Returns_Single_Row_With_Counts()
     {
         var dt = _db.GetDashboardStats(1);

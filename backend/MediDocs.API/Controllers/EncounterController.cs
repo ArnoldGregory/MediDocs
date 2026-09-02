@@ -34,9 +34,9 @@ namespace MediDocs.API.Controllers
             {
                 var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetEncounters(facilityId, page, pageSize);
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt) });
             }
-            catch (Exception ex) { _logger.LogError("Encounters list: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Encounters list: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         [HttpGet("get")]
@@ -46,10 +46,10 @@ namespace MediDocs.API.Controllers
             {
                 var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetEncounter(facilityId, id);
-                if (dt.Rows.Count == 0) return Bad("Encounter not found");
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt)[0] });
+                if (dt.Rows.Count == 0) return ApiResponses.Bad("Encounter not found");
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt)[0] });
             }
-            catch (Exception ex) { _logger.LogError("Encounter get: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Encounter get: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         [HttpPost("update")]
@@ -59,7 +59,7 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetEncounter(facilityId, id);
-                if (dt.Rows.Count == 0) return Bad("Encounter not found");
+                if (dt.Rows.Count == 0) return ApiResponses.Bad("Encounter not found");
 
                 _db.UpdateEncounter(id, req.doctor ?? "", req.symptoms ?? "", req.diagnoses ?? "", req.prescriptions ?? "", req.notes ?? "");
                 var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
@@ -68,7 +68,7 @@ namespace MediDocs.API.Controllers
 
                 return Ok(new { success = true, message = "Encounter updated", action = "", data = new JObject { { "encounter_id", id } } });
             }
-            catch (Exception ex) { _logger.LogError("Encounter update: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Encounter update: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         [HttpGet("search")]
@@ -78,9 +78,9 @@ namespace MediDocs.API.Controllers
             {
                 var (_, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.SearchEncounters(facilityId, term);
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt) });
             }
-            catch (Exception ex) { _logger.LogError("Encounters search: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Encounters search: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         [HttpGet("export")]
@@ -100,45 +100,24 @@ namespace MediDocs.API.Controllers
                     string lname = Convert.ToString(row["last_name"]) ?? "";
                     string name = $"{fname} {lname}".Trim();
                     sb.AppendLine(string.Join(",",
-                        CsvEscape(Convert.ToString(row["id"])),
-                        CsvEscape(Convert.ToString(row["patient_number"])),
-                        CsvEscape(name),
-                        CsvEscape(Convert.ToString(row["dob"])),
-                        CsvEscape(Convert.ToString(row["gender"])),
-                        CsvEscape(Convert.ToString(row["facility"])),
-                        CsvEscape(Convert.ToString(row["doctor"])),
-                        CsvEscape(Convert.ToString(row["encounter_date"])),
-                        CsvEscape(Convert.ToString(row["symptoms"])),
-                        CsvEscape(Convert.ToString(row["diagnoses"])),
-                        CsvEscape(Convert.ToString(row["prescriptions"]))
+                        ApiResponses.CsvEscape(Convert.ToString(row["id"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["patient_number"])),
+                        ApiResponses.CsvEscape(name),
+                        ApiResponses.CsvEscape(Convert.ToString(row["dob"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["gender"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["facility"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["doctor"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["encounter_date"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["symptoms"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["diagnoses"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["prescriptions"]))
                     ));
                 }
 
                 var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
                 return File(bytes, "text/csv", $"encounters_export_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
             }
-            catch (Exception ex) { _logger.LogError("Export encounters CSV: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Export encounters CSV: " + ex.Message); return ApiResponses.ServerError(); }
         }
-
-        private static string CsvEscape(string? v) => string.IsNullOrEmpty(v) ? "" : $"\"{v.Replace("\"", "\"\"")}\"";
-
-        private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
-        {
-            var rows = new List<Dictionary<string, object>>();
-            foreach (System.Data.DataRow row in dt.Rows)
-            {
-                var dict = new Dictionary<string, object>();
-                foreach (System.Data.DataColumn col in dt.Columns)
-                    dict[col.ColumnName] = row[col] == DBNull.Value ? null! : row[col];
-                rows.Add(dict);
-            }
-            return rows;
-        }
-
-        private ActionResult Bad(string msg) =>
-            StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult ServerError() =>
-            StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Server error", action = "", data = new JObject() });
     }
 }

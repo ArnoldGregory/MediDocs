@@ -38,14 +38,14 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 if (facilityId == 0)
-                    return Unauthorized();
+                    return ApiResponses.Unauthorized();
                 if (!RequestContext.CanUpload(role))
-                    return Forbidden("Only ADMIN or DOCTOR roles can upload documents");
+                    return ApiResponses.Forbidden("Only ADMIN or DOCTOR roles can upload documents");
 
                 if (req == null || string.IsNullOrWhiteSpace(req.file_base64))
-                    return Bad("file_base64 is required");
+                    return ApiResponses.Bad("file_base64 is required");
                 if (string.IsNullOrWhiteSpace(req.file_name))
-                    return Bad("file_name is required");
+                    return ApiResponses.Bad("file_name is required");
 
                 string b64 = req.file_base64;
                 int comma = b64.IndexOf(',');
@@ -53,12 +53,12 @@ namespace MediDocs.API.Controllers
 
                 byte[] bytes;
                 try { bytes = Convert.FromBase64String(b64); }
-                catch { return Bad("file_base64 is not valid base64"); }
-                if (bytes.Length == 0) return Bad("Empty file");
+                catch { return ApiResponses.Bad("file_base64 is not valid base64"); }
+                if (bytes.Length == 0) return ApiResponses.Bad("Empty file");
 
                 string ext = Path.GetExtension(req.file_name).ToLowerInvariant();
                 var allowed = new[] { ".pdf", ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff" };
-                if (!allowed.Contains(ext)) return Bad("Unsupported file type: " + ext);
+                if (!allowed.Contains(ext)) return ApiResponses.Bad("Unsupported file type: " + ext);
 
                 string uploadsRoot = Path.Combine(
                     _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
@@ -88,12 +88,12 @@ namespace MediDocs.API.Controllers
                     });
                 }
 
-                return Bad("Failed to record document");
+                return ApiResponses.Bad("Failed to record document");
             }
             catch (Exception ex)
             {
                 _logger.LogError("Upload: " + ex.Message + " - " + ex.StackTrace);
-                return ServerError();
+                return ApiResponses.ServerError();
             }
         }
 
@@ -107,9 +107,9 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocumentsByStatus(facilityId, status ?? "", page, pageSize);
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt) });
             }
-            catch (Exception ex) { _logger.LogError("AuditDashboard: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("AuditDashboard: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         [HttpGet("get")]
@@ -119,10 +119,10 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocument(facilityId, id);
-                if (dt.Rows.Count == 0) return Bad("Document not found");
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt)[0] });
+                if (dt.Rows.Count == 0) return ApiResponses.Bad("Document not found");
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt)[0] });
             }
-            catch (Exception ex) { _logger.LogError("Get doc: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Get doc: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         // =====================================================================
@@ -135,7 +135,7 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocument(facilityId, id);
-                if (dt.Rows.Count == 0) return Bad("Document not found");
+                if (dt.Rows.Count == 0) return ApiResponses.Bad("Document not found");
 
                 var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
                 string json = body["extracted_json"]?.ToString() ?? "{}";
@@ -146,7 +146,7 @@ namespace MediDocs.API.Controllers
 
                 return Ok(new { success = true, message = "Extraction saved", action = "", data = new JObject { { "document_id", id } } });
             }
-            catch (Exception ex) { _logger.LogError("Save extraction: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Save extraction: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         // Remove a document from the queue: deletes the DB row + the file from
@@ -158,7 +158,7 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocument(facilityId, id);
-                if (dt.Rows.Count == 0) return Bad("Document not found in your facility");
+                if (dt.Rows.Count == 0) return ApiResponses.Bad("Document not found in your facility");
 
                 string storedPath = Convert.ToString(dt.Rows[0]["stored_path"]) ?? "";
                 string wwwRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
@@ -175,7 +175,7 @@ namespace MediDocs.API.Controllers
                     Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                 return Ok(new { success = true, message = "Document removed", action = "", data = new JObject { { "document_id", id } } });
             }
-            catch (Exception ex) { _logger.LogError("Delete doc: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Delete doc: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         // Requeue a Failed/Processing document so the background service
@@ -187,7 +187,7 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocument(facilityId, id);
-                if (dt.Rows.Count == 0) return Bad("Document not found in your facility");
+                if (dt.Rows.Count == 0) return ApiResponses.Bad("Document not found in your facility");
 
                 _db.RetryDocument(facilityId, id);
                 var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
@@ -195,7 +195,7 @@ namespace MediDocs.API.Controllers
                     Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                 return Ok(new { success = true, message = "Document requeued for processing", action = "", data = new JObject { { "document_id", id }, { "status", "Pending" } } });
             }
-            catch (Exception ex) { _logger.LogError("Retry doc: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Retry doc: " + ex.Message); return ApiResponses.ServerError(); }
         }
         [HttpGet("download")]
         public ActionResult Download([FromQuery] long id)
@@ -204,12 +204,12 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocument(facilityId, id);
-                if (dt.Rows.Count == 0) return Forbidden("Document not found in your facility");
+                if (dt.Rows.Count == 0) return ApiResponses.Forbidden("Document not found in your facility");
                 string storedPath = Convert.ToString(dt.Rows[0]["stored_path"]) ?? "";
                 string fileName = Convert.ToString(dt.Rows[0]["file_name"]) ?? "download";
                 string wwwRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
                 string fullPath = Path.Combine(wwwRoot, storedPath.Replace("/", Path.DirectorySeparatorChar.ToString()));
-                if (!System.IO.File.Exists(fullPath)) return Bad("File not found on disk");
+                if (!System.IO.File.Exists(fullPath)) return ApiResponses.Bad("File not found on disk");
                 byte[] fileBytes = System.IO.File.ReadAllBytes(fullPath);
                 string ext = Path.GetExtension(fullPath).ToLower();
                 string contentType = ext switch
@@ -223,7 +223,7 @@ namespace MediDocs.API.Controllers
                     Request.Path.ToString(), HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                 return File(fileBytes, contentType, fileName);
             }
-            catch (Exception ex) { _logger.LogError("Download doc: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Download doc: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         // =====================================================================
@@ -236,9 +236,9 @@ namespace MediDocs.API.Controllers
             {
                 var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
                 var dt = _db.GetDocumentsForStatusCounts(facilityId);
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt) });
             }
-            catch (Exception ex) { _logger.LogError("StatusCounts: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("StatusCounts: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         // =====================================================================
@@ -250,11 +250,11 @@ namespace MediDocs.API.Controllers
             try
             {
                 var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
-                if (facilityId == 0) return Unauthorized();
+                if (facilityId == 0) return ApiResponses.Unauthorized();
                 var dt = _db.GetDocumentsPendingReview(facilityId);
-                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+                return Ok(new { success = true, message = "Success", action = "", data = ApiResponses.ToRows(dt) });
             }
-            catch (Exception ex) { _logger.LogError("ReviewQueue: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("ReviewQueue: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         [HttpPost("review")]
@@ -263,12 +263,12 @@ namespace MediDocs.API.Controllers
             try
             {
                 var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
-                if (facilityId == 0) return Unauthorized();
-                if (!RequestContext.CanReview(role)) return Forbidden("Only ADMIN or DOCTOR roles can review documents");
+                if (facilityId == 0) return ApiResponses.Unauthorized();
+                if (!RequestContext.CanReview(role)) return ApiResponses.Forbidden("Only ADMIN or DOCTOR roles can review documents");
 
                 var decisionUp = (decision ?? "").ToUpperInvariant();
                 if (decisionUp is not ("APPROVE" or "REJECT" or "REPROCESS"))
-                    return Bad("decision must be one of APPROVE, REJECT, REPROCESS");
+                    return ApiResponses.Bad("decision must be one of APPROVE, REJECT, REPROCESS");
 
                 string verb = decisionUp switch
                 {
@@ -283,7 +283,7 @@ namespace MediDocs.API.Controllers
                     Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
                 return Ok(new { success = true, message = $"Document {verb}", action = "", data = new JObject { { "document_id", id }, { "status", decisionUp } } });
             }
-            catch (Exception ex) { _logger.LogError("Review doc: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Review doc: " + ex.Message); return ApiResponses.ServerError(); }
         }
 
         // =====================================================================
@@ -303,51 +303,23 @@ namespace MediDocs.API.Controllers
                 foreach (System.Data.DataRow row in dt.Rows)
                 {
                     sb.AppendLine(string.Join(",",
-                        CsvEscape(Convert.ToString(row["id"])),
-                        CsvEscape(Convert.ToString(row["file_name"])),
-                        CsvEscape(Convert.ToString(row["file_type"])),
-                        CsvEscape(Convert.ToString(row["file_size"])),
-                        CsvEscape(Convert.ToString(row["status"])),
-                        CsvEscape(Convert.ToString(row["confidence"])),
-                        CsvEscape(Convert.ToString(row["uploaded_by"])),
-                        CsvEscape(Convert.ToString(row["uploaded_on"])),
-                        CsvEscape(Convert.ToString(row["processed_on"])),
-                        CsvEscape(Convert.ToString(row["reviewed_by"]))
+                        ApiResponses.CsvEscape(Convert.ToString(row["id"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["file_name"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["file_type"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["file_size"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["status"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["confidence"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["uploaded_by"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["uploaded_on"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["processed_on"])),
+                        ApiResponses.CsvEscape(Convert.ToString(row["reviewed_by"]))
                     ));
                 }
 
                 var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
                 return File(bytes, "text/csv", $"documents_export_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
             }
-            catch (Exception ex) { _logger.LogError("Export CSV: " + ex.Message); return ServerError(); }
+            catch (Exception ex) { _logger.LogError("Export CSV: " + ex.Message); return ApiResponses.ServerError(); }
         }
-
-        private static string CsvEscape(string? v) => string.IsNullOrEmpty(v) ? "" : $"\"{v.Replace("\"", "\"\"")}\"";
-
-        // ── Private helpers ──────────────────────────────────────────────────
-        private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
-        {
-            var rows = new List<Dictionary<string, object>>();
-            foreach (System.Data.DataRow row in dt.Rows)
-            {
-                var dict = new Dictionary<string, object>();
-                foreach (System.Data.DataColumn col in dt.Columns)
-                    dict[col.ColumnName] = row[col] == DBNull.Value ? null! : row[col];
-                rows.Add(dict);
-            }
-            return rows;
-        }
-
-        private ActionResult Unauthorized(string msg = "Unauthorized") =>
-            StatusCode(StatusCodes.Status401Unauthorized, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult Forbidden(string msg) =>
-            StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult Bad(string msg) =>
-            StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = msg, action = "", data = new JObject() });
-
-        private ActionResult ServerError() =>
-            StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Server error", action = "", data = new JObject() });
     }
 }
