@@ -225,7 +225,9 @@ CREATE PROCEDURE update_document_status (
     IN in_extracted_json LONGTEXT,
     IN in_error_message  LONGTEXT,
     IN in_encounter_id   BIGINT,
-    IN in_patient_id     BIGINT
+    IN in_patient_id     BIGINT,
+    IN in_confidence     DECIMAL(5,4),
+    IN in_reviewed_by    VARCHAR(120)
 )
 BEGIN
     UPDATE documents
@@ -235,6 +237,9 @@ BEGIN
         error_message = COALESCE(in_error_message, error_message),
         encounter_id = COALESCE(in_encounter_id, encounter_id),
         patient_id = COALESCE(in_patient_id, patient_id),
+        confidence = COALESCE(in_confidence, confidence),
+        reviewed_by = COALESCE(in_reviewed_by, reviewed_by),
+        reviewed_on = IF(in_status = 'Completed' AND in_reviewed_by <> '', NOW(), reviewed_on),
         processed_on = NOW()
     WHERE id = in_id;
 END //
@@ -283,6 +288,22 @@ BEGIN
     UPDATE documents
     SET status = 'Pending', error_message = NULL
     WHERE id = in_id AND facility_id = in_facility_id;
+END //
+DELIMITER ;
+
+-- Review queue: documents flagged PendingReview when the AI extraction
+-- confidence was too low to auto-commit. Facility-scoped.
+DROP PROCEDURE IF EXISTS get_documents_pending_review;
+DELIMITER //
+CREATE PROCEDURE get_documents_pending_review (IN in_facility_id BIGINT)
+BEGIN
+    SELECT d.id, d.file_name, d.file_type, d.file_size, d.status, d.confidence,
+           d.ocr_text, d.extracted_json, d.uploaded_by, d.uploaded_on,
+           d.error_message, d.reviewed_by, d.reviewed_on
+    FROM documents d
+    WHERE d.status = 'PendingReview' COLLATE utf8mb4_unicode_ci
+      AND (in_facility_id <= 0 OR d.facility_id = in_facility_id)
+    ORDER BY d.uploaded_on ASC;
 END //
 DELIMITER ;
 

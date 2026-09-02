@@ -127,6 +127,62 @@ public sealed class DBHandlerIntegrationTests : IClassFixture<TestDbFixture>
         Assert.Equal("Malaria (Plasmodium falciparum); Dehydration", Str(dt.Rows[0], "diagnoses"));
     }
 
+    // ── Review workflow (low-confidence → PendingReview → approve) ──────────
+    [Fact]
+    public void ReviewQueue_Is_Empty_After_Fresh_Seed()
+    {
+        Assert.Empty(_db.GetDocumentsPendingReview(1).Rows);
+    }
+
+    [Fact]
+    public void LowConfidence_Then_Approve_Commits_Patient_And_Encounter()
+    {
+        const string extracted = "{" +
+            "\"patient\":{\"first_name\":\"Riziki\",\"last_name\":\"Njeri\",\"dob\":\"1993-04-10\",\"gender\":\"F\",\"national_id\":\"REV-0099\"}," +
+            "\"encounter\":{\"symptoms\":\"fever\",\"diagnoses\":\"Malaria\",\"prescriptions\":\"ACT daily\"}}";
+
+        long docId = _db.AddDocument(1, "review.pdf", "uploads/documents/1/review.pdf", "pdf", 1, "IntegrationTest");
+        Assert.True(_db.UpdateDocumentStatus(docId, "PendingReview", ocrText: "fever", extractedJson: extracted, confidence: 0.4));
+
+        var queue = _db.GetDocumentsPendingReview(1);
+        Assert.Contains(queue.Rows.Cast<DataRow>(), r => Long(r, "id") == docId);
+        Assert.Equal((decimal)0.4, (decimal)queue.Rows.Cast<DataRow>().First(r => Long(r, "id") == docId)["confidence"]);
+
+        _db.ReviewDocument(1, docId, "APPROVE", "Dr. Reviewer");
+
+        var done = _db.GetDocument(1, docId);
+        var row = done.Rows[0];
+        Assert.Equal("Completed", Str(row, "status"));
+        Assert.Equal("Dr. Reviewer", Str(row, "reviewed_by"));
+        Assert.True(Long(row, "patient_id") > 0, "approve should commit a patient");
+        Assert.True(Long(row, "encounter_id") > 0, "approve should commit an encounter");
+        Assert.Equal((decimal)0.4, (decimal)row["confidence"]);
+    }
+
+    [Fact]
+    public void Reject_Marks_Document_Failed()
+    {
+        long docId = _db.AddDocument(1, "reject.pdf", "uploads/documents/1/reject.pdf", "pdf", 1, "IntegrationTest");
+        Assert.True(_db.UpdateDocumentStatus(docId, "PendingReview", confidence: 0.2));
+
+        _db.ReviewDocument(1, docId, "REJECT", "Dr. Reviewer");
+
+        var row = _db.GetDocument(1, docId).Rows[0];
+        Assert.Equal("Failed", Str(row, "status"));
+    }
+
+    [Fact]
+    public void Reprocess_Requeues_Document_To_Pending()
+    {
+        long docId = _db.AddDocument(1, "reprocess.pdf", "uploads/documents/1/reprocess.pdf", "pdf", 1, "IntegrationTest");
+        Assert.True(_db.UpdateDocumentStatus(docId, "PendingReview", confidence: 0.5));
+
+        _db.ReviewDocument(1, docId, "REPROCESS", "Dr. Reviewer");
+
+        var row = _db.GetDocument(1, docId).Rows[0];
+        Assert.Equal("Pending", Str(row, "status"));
+    }
+
     // ── Audit trail ──────────────────────────────────────────────────────────
     [Fact]
     public void AuditTrail_Records_And_Reads_Back()

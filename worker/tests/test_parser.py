@@ -48,6 +48,30 @@ class TestParseLocally:
         assert parser.parse_locally("Gender: Other")["patient"]["gender"] is None
 
 
+class TestConfidence:
+    def test_complete_extraction_scores_high(self):
+        text = """
+        Patient Name: Jane Wanjiku
+        Date of Birth: 1988-05-12
+        Gender: Female
+        National ID: 34567890
+        Phone: 0712345678
+        Symptoms: Persistent fever; headache
+        Diagnoses: Malaria
+        Prescriptions: Artemether-Lumefantrine
+        """
+        parsed = parser.parse_locally(text)
+        assert parser.confidence_of(parsed) >= 0.7
+
+    def test_empty_extraction_scores_zero(self):
+        assert parser.confidence_of({"patient": {}, "encounter": {}}) == 0.0
+        assert parser.confidence_of(None) == 0.0
+
+    def test_partial_extraction_scores_mid(self):
+        parsed = parser.parse_locally("Symptoms: fever\nDiagnoses: Malaria")
+        assert 0.0 < parser.confidence_of(parsed) < 1.0
+
+
 class TestNormalize:
     def test_openai_style_output_is_normalized(self):
         data = {

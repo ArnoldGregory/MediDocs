@@ -91,6 +91,8 @@ export const documents = {
   get: (id) => api.get('/documents/get', { params: { id } }).then((r) => r.data),
   del: (id) => api.delete('/documents/delete', { params: { id } }).then((r) => r.data),
   retry: (id) => api.post('/documents/retry', null, { params: { id } }).then((r) => r.data),
+  reviewQueue: () => api.get('/documents/reviewqueue').then((r) => r.data),
+  review: (id, decision) => api.post('/documents/review', null, { params: { id, decision } }).then((r) => r.data),
   download: (id) => api.get('/documents/download', { params: { id }, responseType: 'blob' }).then((r) => r.data),
   downloadUrl: (id) => `/api/documents/download?id=${id}`
 }

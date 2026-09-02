@@ -219,6 +219,51 @@ namespace MediDocs.API.Controllers
             catch (Exception ex) { _logger.LogError("StatusCounts: " + ex.Message); return ServerError(); }
         }
 
+        // =====================================================================
+        // REVIEW WORKFLOW — low-confidence extractions await a clinician.
+        // =====================================================================
+        [HttpGet("reviewqueue")]
+        public ActionResult ReviewQueue()
+        {
+            try
+            {
+                var (callerId, facilityId, _, _, _) = RequestContext.GetCaller(HttpContext);
+                if (facilityId == 0) return Unauthorized();
+                var dt = _db.GetDocumentsPendingReview(facilityId);
+                return Ok(new { success = true, message = "Success", action = "", data = ToRows(dt) });
+            }
+            catch (Exception ex) { _logger.LogError("ReviewQueue: " + ex.Message); return ServerError(); }
+        }
+
+        [HttpPost("review")]
+        public ActionResult Review([FromQuery] long id, [FromQuery] string decision)
+        {
+            try
+            {
+                var (callerId, facilityId, role, email, name) = RequestContext.GetCaller(HttpContext);
+                if (facilityId == 0) return Unauthorized();
+                if (!RequestContext.CanReview(role)) return Forbidden("Only ADMIN or DOCTOR roles can review documents");
+
+                var decisionUp = (decision ?? "").ToUpperInvariant();
+                if (decisionUp is not ("APPROVE" or "REJECT" or "REPROCESS"))
+                    return Bad("decision must be one of APPROVE, REJECT, REPROCESS");
+
+                string verb = decisionUp switch
+                {
+                    "APPROVE" => "approved",
+                    "REJECT" => "rejected",
+                    _ => "reprocessed"
+                };
+
+                var callerLabel = string.IsNullOrWhiteSpace(name) ? email : name;
+                _db.ReviewDocument(facilityId, id, decisionUp, callerLabel);
+                _db.AddAuditTrail(callerLabel, decisionUp, $"Document {id} {verb}",
+                    Request.Path.ToString(), Request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "", facilityId);
+                return Ok(new { success = true, message = $"Document {verb}", action = "", data = new JObject { { "document_id", id }, { "status", decisionUp } } });
+            }
+            catch (Exception ex) { _logger.LogError("Review doc: " + ex.Message); return ServerError(); }
+        }
+
         // ── Private helpers ──────────────────────────────────────────────────
         private List<Dictionary<string, object>> ToRows(System.Data.DataTable dt)
         {

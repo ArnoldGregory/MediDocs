@@ -1,4 +1,5 @@
 using MySqlConnector;
+using Newtonsoft.Json;
 using NLog;
 using System.Data;
 
@@ -353,7 +354,7 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId });
         }
 
-        public bool UpdateDocumentStatus(long id, string status, string? ocrText = null, string? extractedJson = null, string? errorMessage = null, long? encounterId = null, long? patientId = null)
+        public bool UpdateDocumentStatus(long id, string status, string? ocrText = null, string? extractedJson = null, string? errorMessage = null, long? encounterId = null, long? patientId = null, double? confidence = null, string? reviewedBy = null)
         {
             return RunSprocNonQuery("update_document_status",
                 new MySqlParameter("@in_id", MySqlDbType.Int64) { Value = id },
@@ -362,7 +363,9 @@ namespace MediDocs.API.Models
                 new MySqlParameter("@in_extracted_json", MySqlDbType.LongText) { Value = extractedJson ?? (object)DBNull.Value },
                 new MySqlParameter("@in_error_message", MySqlDbType.LongText) { Value = errorMessage ?? (object)DBNull.Value },
                 new MySqlParameter("@in_encounter_id", MySqlDbType.Int64) { Value = encounterId ?? (object)DBNull.Value },
-                new MySqlParameter("@in_patient_id", MySqlDbType.Int64) { Value = patientId ?? (object)DBNull.Value }) > 0;
+                new MySqlParameter("@in_patient_id", MySqlDbType.Int64) { Value = patientId ?? (object)DBNull.Value },
+                new MySqlParameter("@in_confidence", MySqlDbType.Decimal) { Value = confidence.HasValue ? (object)confidence.Value : DBNull.Value },
+                new MySqlParameter("@in_reviewed_by", MySqlDbType.VarChar, 120) { Value = reviewedBy ?? (object)DBNull.Value }) > 0;
         }
 
         // Delete a document row (facility-scoped). The controller removes the file.
@@ -497,6 +500,57 @@ namespace MediDocs.API.Models
                 encounterId: encounterId, patientId: patientId);
             return encounterId;
         }
+
+        // Human-in-the-loop review of a low-confidence extraction stored in
+        // extracted_json. APPROVE commits patient+encounter like a normal
+        // successful parse; REJECT flags the doc; REPROCESS requeues it.
+        // All heavy lifting stays in stored procedures — C# only orchestrates.
+        public void ReviewDocument(long facilityId, long documentId, string decision, string reviewer)
+        {
+            DataTable doc = GetDocument(facilityId, documentId);
+            if (doc.Rows.Count == 0) return;
+
+            switch ((decision ?? "").ToUpperInvariant())
+            {
+                case "APPROVE":
+                {
+                    string? extractedJson = Convert.ToString(doc.Rows[0]["extracted_json"]);
+                    string ocrText = Convert.ToString(doc.Rows[0]["ocr_text"]) ?? "";
+                    ParsedData? parsed = null;
+                    if (!string.IsNullOrWhiteSpace(extractedJson))
+                    {
+                        try { parsed = JsonConvert.DeserializeObject<ParsedData>(extractedJson!); }
+                        catch { /* keep null → fail-safe below */ }
+                    }
+
+                    long patientId = FindOrCreatePatient(facilityId,
+                        parsed?.patient?.first_name ?? "", parsed?.patient?.last_name ?? "", parsed?.patient?.dob ?? "",
+                        parsed?.patient?.gender ?? "", parsed?.patient?.phone ?? "", parsed?.patient?.national_id ?? "");
+
+                    long encounterId = AddEncounter(facilityId, patientId, parsed?.encounter?.encounter_date ?? "",
+                        parsed?.encounter?.facility ?? "", parsed?.encounter?.doctor ?? "",
+                        parsed?.encounter?.symptoms ?? "", parsed?.encounter?.diagnoses ?? "",
+                        parsed?.encounter?.prescriptions ?? "", ocrText);
+
+                    UpdateDocumentStatus(documentId, "Completed", ocrText: ocrText, extractedJson: extractedJson,
+                        encounterId: encounterId, patientId: patientId, reviewedBy: reviewer);
+                    break;
+                }
+                case "REJECT":
+                    UpdateDocumentStatus(documentId, "Failed", errorMessage: "Rejected during review", reviewedBy: reviewer);
+                    break;
+                case "REPROCESS":
+                default:
+                    RetryDocument(facilityId, documentId);
+                    break;
+            }
+        }
+
+        public DataTable GetDocumentsPendingReview(long facilityId)
+        {
+            return RunSproc("get_documents_pending_review",
+                new MySqlParameter("@in_facility_id", MySqlDbType.Int64) { Value = facilityId });
+        }
     }
 
     // Lightweight DTOs describing the Python worker's parsed output.
@@ -506,6 +560,7 @@ namespace MediDocs.API.Models
         public bool success { get; set; }
         public string? error { get; set; }
         public string? ocr_text { get; set; }
+        public double confidence { get; set; }
         public ParsedData? parsed { get; set; }
         public VectorResult? vector { get; set; }
     }

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Upload, ListChecks, Search, Users, LogOut, Stethoscope } from 'lucide-react'
+import { LayoutDashboard, Upload, ListChecks, Search, Users, LogOut, Stethoscope, ClipboardCheck } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { menus, clearTokens } from '../lib/api'
 
 const ROUTE_ICONS = {
   '/dashboard': LayoutDashboard,
   '/upload': Upload,
+  '/review': ClipboardCheck,
   '/audit': ListChecks,
   '/search': Search,
   '/patients': Users

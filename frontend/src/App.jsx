@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import DashboardPage from './pages/DashboardPage'
 import UploadPage from './pages/UploadPage'
+import ReviewPage from './pages/ReviewPage'
 import AuditPage from './pages/AuditPage'
 import SearchPage from './pages/SearchPage'
 import PatientsPage from './pages/PatientsPage'
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/upload" element={<UploadPage />} />
+        <Route path="/review" element={<ReviewPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/patients" element={<PatientsPage />} />

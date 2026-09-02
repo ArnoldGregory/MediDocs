@@ -28,5 +28,6 @@ namespace MediDocs.API.Helpers
         public static bool IsAdmin(string role) => role.Equals("ADMIN", System.StringComparison.OrdinalIgnoreCase);
         public static bool CanUpload(string role) =>
             IsAdmin(role) || role.Equals("DOCTOR", System.StringComparison.OrdinalIgnoreCase);
+        public static bool CanReview(string role) => CanUpload(role);
     }
 }

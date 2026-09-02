@@ -143,8 +143,11 @@ CREATE TABLE IF NOT EXISTS documents (
     stored_path    VARCHAR(500),
     file_type      VARCHAR(20),
     file_size      BIGINT,
-    status         VARCHAR(20) DEFAULT 'Pending',   -- Pending | Processing | Completed | Failed
+    status         VARCHAR(20) DEFAULT 'Pending',   -- Pending | Processing | Completed | Failed | Review
     error_message  TEXT NULL,
+    confidence     DECIMAL(5,4) NULL,               -- 0..1 extraction confidence from the AI worker
+    reviewed_by    VARCHAR(120) NULL,
+    reviewed_on    DATETIME NULL,
     ocr_text       LONGTEXT NULL,
     extracted_json LONGTEXT NULL,
     uploaded_by    VARCHAR(120),
@@ -329,13 +332,15 @@ DELETE FROM menu_access_data;
 INSERT INTO menu_access_data (page_url, menu_icon, main_menu_name, sub_menu_name, sub_menu_order, menu_type, menu_order) VALUES
     ('/dashboard', 'fa fa-tachometer', 'Dashboard',   NULL, 0, 'ADMIN',  0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'ADMIN',  1),
-    ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'ADMIN',  2),
-    ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'ADMIN',  3),
-    ('/audit',    'fa fa-list-alt', 'Audit Trail',  NULL, 0, 'ADMIN',  4),
+    ('/review',   'fa fa-check-square-o', 'Review', NULL, 0, 'ADMIN',  2),
+    ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'ADMIN',  3),
+    ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'ADMIN',  4),
+    ('/audit',    'fa fa-list-alt', 'Audit Trail',  NULL, 0, 'ADMIN',  5),
     ('/dashboard', 'fa fa-tachometer', 'Dashboard', NULL, 0, 'DOCTOR', 0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'DOCTOR', 1),
-    ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'DOCTOR', 2),
-    ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'DOCTOR', 3),
+    ('/review',   'fa fa-check-square-o', 'Review', NULL, 0, 'DOCTOR', 2),
+    ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'DOCTOR', 3),
+    ('/search',   'fa fa-search',   'Smart Search', NULL, 0, 'DOCTOR', 4),
     ('/dashboard', 'fa fa-tachometer', 'Dashboard', NULL, 0, 'CLERK',  0),
     ('/upload',   'fa fa-upload',   'Ingestion',    NULL, 0, 'CLERK',  1),
     ('/patients', 'fa fa-users',    'Patients',     NULL, 0, 'CLERK',  2);
@@ -347,13 +352,15 @@ DELETE FROM menu_access;
 INSERT INTO menu_access (role_id, main_menu_name, sub_menu_name, page_url, can_access, menu_order, sub_menu_order) VALUES
     (1, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
     (1, 'Ingestion',    NULL, '/upload',    1, 1, 0),
-    (1, 'Patients',     NULL, '/patients',  1, 2, 0),
-    (1, 'Smart Search', NULL, '/search',    1, 3, 0),
-    (1, 'Audit Trail',  NULL, '/audit',     1, 4, 0),
+    (1, 'Review',       NULL, '/review',    1, 2, 0),
+    (1, 'Patients',     NULL, '/patients',  1, 3, 0),
+    (1, 'Smart Search', NULL, '/search',    1, 4, 0),
+    (1, 'Audit Trail',  NULL, '/audit',     1, 5, 0),
     (2, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
     (2, 'Ingestion',    NULL, '/upload',    1, 1, 0),
-    (2, 'Patients',     NULL, '/patients',  1, 2, 0),
-    (2, 'Smart Search', NULL, '/search',    1, 3, 0),
+    (2, 'Review',       NULL, '/review',    1, 2, 0),
+    (2, 'Patients',     NULL, '/patients',  1, 3, 0),
+    (2, 'Smart Search', NULL, '/search',    1, 4, 0),
     (3, 'Dashboard',    NULL, '/dashboard', 1, 0, 0),
     (3, 'Ingestion',    NULL, '/upload',    1, 1, 0),
     (3, 'Patients',     NULL, '/patients',  1, 2, 0);
@@ -793,7 +800,9 @@ CREATE PROCEDURE update_document_status (
     IN in_extracted_json LONGTEXT,
     IN in_error_message  LONGTEXT,
     IN in_encounter_id   BIGINT,
-    IN in_patient_id     BIGINT
+    IN in_patient_id     BIGINT,
+    IN in_confidence     DECIMAL(5,4),
+    IN in_reviewed_by    VARCHAR(120)
 )
 BEGIN
     UPDATE documents
@@ -803,6 +812,9 @@ BEGIN
         error_message = COALESCE(in_error_message, error_message),
         encounter_id = COALESCE(in_encounter_id, encounter_id),
         patient_id = COALESCE(in_patient_id, patient_id),
+        confidence = COALESCE(in_confidence, confidence),
+        reviewed_by = COALESCE(in_reviewed_by, reviewed_by),
+        reviewed_on = IF(in_status = 'Completed' AND in_reviewed_by <> '', NOW(), reviewed_on),
         processed_on = NOW()
     WHERE id = in_id;
 END //
@@ -849,6 +861,22 @@ BEGIN
     UPDATE documents
     SET status = 'Pending', error_message = NULL
     WHERE id = in_id AND facility_id = in_facility_id;
+END //
+DELIMITER ;
+
+-- Review queue: documents flagged PendingReview when the AI extraction
+-- confidence was too low to auto-commit. Facility-scoped.
+DROP PROCEDURE IF EXISTS get_documents_pending_review;
+DELIMITER //
+CREATE PROCEDURE get_documents_pending_review (IN in_facility_id BIGINT)
+BEGIN
+    SELECT d.id, d.file_name, d.file_type, d.file_size, d.status, d.confidence,
+           d.ocr_text, d.extracted_json, d.uploaded_by, d.uploaded_on,
+           d.error_message, d.reviewed_by, d.reviewed_on
+    FROM documents d
+    WHERE d.status = 'PendingReview' COLLATE utf8mb4_unicode_ci
+      AND (in_facility_id <= 0 OR d.facility_id = in_facility_id)
+    ORDER BY d.uploaded_on ASC;
 END //
 DELIMITER ;
 

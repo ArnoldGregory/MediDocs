@@ -209,3 +209,36 @@ def _normalize(data: dict) -> dict:
         "prescriptions": e.get("prescriptions") or "",
     }
     return {"patient": p_out, "encounter": e_out}
+
+
+def confidence_of(parsed: dict) -> float:
+    """Deterministic 0..1 confidence from how complete an extraction is.
+
+    Counts the fields a clinician actually needs to sign off: patient
+    identity (name, dob, gender, national id, phone) plus the clinical
+    section content (symptoms, diagnoses, prescriptions). No API needed,
+    so the offline fallback still produces a reviewable score.
+    """
+    p = (parsed or {}).get("patient") or {}
+    e = (parsed or {}).get("encounter") or {}
+    weights = {
+        "first_name": 2.0,
+        "last_name": 2.0,
+        "dob": 2.0,
+        "gender": 1.0,
+        "national_id": 1.0,
+        "phone": 1.0,
+        "symptoms": 3.0,
+        "diagnoses": 3.0,
+        "prescriptions": 2.0,
+    }
+    filled_total = 0.0
+    max_total = 0.0
+    for key, weight in weights.items():
+        max_total += weight
+        val = (p if key in ("first_name", "last_name", "dob", "gender", "national_id", "phone") else e).get(key) or ""
+        if str(val).strip():
+            filled_total += weight
+    if max_total == 0:
+        return 0.0
+    return round(filled_total / max_total, 4)

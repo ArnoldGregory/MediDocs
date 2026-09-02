@@ -70,6 +70,7 @@ def process(req: ProcessRequest):
 
     parsed = file_parser.parse_with_openai(raw_text, openai_client=_openai_client,
                                            model=config.OPENAI_MODEL, logger=logger)
+    confidence = file_parser.confidence_of(parsed)
 
     metadata = {
         "document_id": str(req.document_id),
@@ -90,6 +91,7 @@ def process(req: ProcessRequest):
         "error": None,
         "ocr_text": raw_text,
         "parsed": parsed,
+        "confidence": confidence,
         "vector": vec,
     }
 

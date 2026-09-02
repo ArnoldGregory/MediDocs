@@ -13,6 +13,10 @@ namespace MediDocs.API.Services
     // queue + persistence; Python owns OCR/AI/embedding.
     public class DocumentProcessingService : BackgroundService
     {
+        // Below this extraction confidence the doc goes to the PendingReview
+        // queue for a human instead of being auto-committed to patients/encounters.
+        private const double ReviewThreshold = 0.6;
+
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly IConfiguration _config;
         private readonly ILoggerManager _logger;
@@ -106,15 +110,25 @@ namespace MediDocs.API.Services
                     }
 
                     string extractedJson = JsonConvert.SerializeObject(result.parsed);
-                    db.UpdateDocumentStatus(
-                        docId,
-                        "Processing",
-                        ocrText: result.ocr_text ?? "",
-                        extractedJson: extractedJson);
+                    double confidence = result.confidence;
 
                     if (result.parsed == null)
                     {
                         db.UpdateDocumentStatus(docId, "Completed", ocrText: result.ocr_text ?? "", extractedJson: extractedJson);
+                        continue;
+                    }
+
+                    // Low-confidence extractions are parked in a PendingReview
+                    // queue instead of auto-committing bad patients/encounters.
+                    if (confidence < ReviewThreshold)
+                    {
+                        db.UpdateDocumentStatus(
+                            docId,
+                            "PendingReview",
+                            ocrText: result.ocr_text ?? "",
+                            extractedJson: extractedJson,
+                            confidence: confidence);
+                        _logger.LogInfo($"Doc {docId} parked for review (confidence {confidence:0.00}).");
                         continue;
                     }
 
@@ -124,7 +138,7 @@ namespace MediDocs.API.Services
                         result.parsed.encounter ?? new EncounterExtract(),
                         result.ocr_text ?? "");
 
-                    _logger.LogInfo($"Doc {docId} completed (vector engine: {result.vector?.engine ?? "none"}).");
+                    _logger.LogInfo($"Doc {docId} completed (vector engine: {result.vector?.engine ?? "none"}), confidence {confidence:0.00}.");
                 }
                 catch (Exception ex)
                 {
