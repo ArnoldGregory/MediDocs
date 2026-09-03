@@ -1,13 +1,14 @@
 """
 Vector ingestion + semantic search.
 
-When a Pinecone key is present, embeddings are computed via OpenAI and
-upserted to the Pinecone index using the document_id as the primary key
-(vector id == document id == the database foreign key hook).
+Embeddings are ALWAYS computed locally (deterministic hash) — Groq has no
+embedding API, so there is no remote embedding step.
 
-When Pinecone is unavailable, a local JSON index (id -> {embedding, metadata})
-is used so the full pipeline remains testable offline. Both routes return a
-vector_id equal to the document_id.
+When a Pinecone key is present, the local vector is upserted to the Pinecone
+index using the document_id as the primary key (vector id == document id ==
+the database foreign key hook). When Pinecone is unavailable, a local JSON
+index (id -> {embedding, metadata}) is used so the full pipeline remains
+testable offline. Both routes return a vector_id equal to the document_id.
 """
 import json
 import os
@@ -18,15 +19,8 @@ import config
 _lock = threading.Lock()
 
 
-def _embed(text: str, openai_client=None, model: str = "text-embedding-3-small") -> list[float]:
-    if openai_client is not None:
-        try:
-            resp = openai_client.embeddings.create(model=model, input=text)
-            return resp.data[0].embedding
-        except Exception:  # noqa: BLE001
-            # Pinecone online path failed; fall through to offline vector
-            pass
-    # deterministic offline vector (no API key or API failure)
+def _embed(text: str, client=None, model: str | None = None) -> list[float]:
+    """Local deterministic embedding (Groq has no embedding endpoint)."""
     return _hash_embedding(text)
 
 
@@ -64,9 +58,9 @@ def _save_local(rows: list[dict]):
         json.dump(rows, f)
 
 
-def upsert(document_id: str, text: str, metadata: dict, openai_client=None) -> dict:
+def upsert(document_id: str, text: str, metadata: dict, client=None) -> dict:
     """Upsert an embedding keyed by document_id. Returns {vector_id, engine}."""
-    vector = _embed(text, openai_client)
+    vector = _embed(text)
 
     if config.has_pinecone():
         try:
@@ -90,7 +84,7 @@ def upsert(document_id: str, text: str, metadata: dict, openai_client=None) -> d
     return {"vector_id": document_id, "engine": "local"}
 
 
-def search(query: str, top_k: int = 10, openai_client=None) -> list[dict]:
+def search(query: str, top_k: int = 10, client=None) -> list[dict]:
     """Semantic search over the active index.
 
     When Pinecone is configured, the live index is queried and results are
@@ -98,7 +92,7 @@ def search(query: str, top_k: int = 10, openai_client=None) -> list[dict]:
     Without keys, the deterministic local index is searched instead, so the
     endpoint keeps working offline.
     """
-    q_vec = _embed(query, openai_client)
+    q_vec = _embed(query)
 
     if config.has_pinecone():
         try:

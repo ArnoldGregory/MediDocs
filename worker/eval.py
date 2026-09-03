@@ -2,13 +2,13 @@
 
 Runs the local (deterministic) extraction route over the sample PDF in
 ../samples and reports per-field accuracy against a hand-checked ground
-truth. When OPENAI_API_KEY is set, the OpenAI route is exercised too and
+truth. When GROQ_API_KEY is set, the Groq route is exercised too and
 compared, giving an apples-to-apples quality signal before enabling it in
 front of real documents.
 
 Usage:
     python eval.py                 # offline route only
-    OPENAI_API_KEY=sk-... python eval.py   # offline vs OpenAI
+    GROQ_API_KEY=gsk-... python eval.py   # offline vs Groq
 """
 import json
 import os
@@ -62,16 +62,13 @@ def main():
         print(f"Sample not found: {SAMPLE}")
         return 1
 
-    text = ocr.extract_text(SAMPLE, openai_client=None)
+    text = ocr.extract_text(SAMPLE, client=None)
     print(f"OCR chars: {len(text)}")
 
     routes = {"local": {"parsed": parser.parse_locally(text)}}
 
-    if os.getenv("OPENAI_API_KEY"):
-        from openai import OpenAI
-
-        client = OpenAI()
-        routes["openai"] = {"parsed": parser.parse_with_openai(text, openai_client=client)}
+    if os.getenv("GROQ_API_KEY"):
+        routes["groq"] = {"parsed": parser.parse_with_groq(text)}
 
     for name, route in routes.items():
         score = evaluate(route)
@@ -80,8 +77,8 @@ def main():
         print(f"[{name}] field-accuracy={score:.0%} confidence={confidence:.2f}")
 
     # Smoke-check the vector path round-trips regardless of keys.
-    result = vector.upsert("eval-1", text, {"file_name": "eval"}, openai_client=None)
-    hits = vector.search("jane wanjiku malaria", top_k=1, openai_client=None)
+    result = vector.upsert("eval-1", text, {"file_name": "eval"})
+    hits = vector.search("jane wanjiku malaria", top_k=1)
     engine = result.get("engine", "?")
     print(f"vector: engine={engine} top_hit={hits[0]['id'] if hits else 'none'}")
     return 0

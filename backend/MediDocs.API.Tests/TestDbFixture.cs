@@ -98,8 +98,12 @@ public sealed class TestDbFixture : IDisposable
     private void RunClient(string scriptPath)
     {
         // Prefer mysqlsh (MySQL Shell) which honours DELIMITER; fall back to `mysql`.
+        // Both are searched cross-platform (no hard-coded .exe assumption) so the
+        // same fixture runs on Windows dev boxes and Linux CI runners (which only
+        // ship the `mysql` CLI via the mysql-client-core package).
         var shell = FindOnPath("mysqlsh")
             ?? WellKnownPath(@"C:\Program Files\MySQL\MySQL Shell 8.0\bin\mysqlsh.exe")
+            ?? FindOnPath("mysql")
             ?? throw new InvalidOperationException(
                 "Neither `mysqlsh` nor `mysql` was found on PATH. Install the MySQL client " +
                 "and retry, or point MEDIDOCS_TEST_CS at an already-seeded test database.");
@@ -144,13 +148,22 @@ public sealed class TestDbFixture : IDisposable
 
     private static string? FindOnPath(string name)
     {
+        bool hasExe = OperatingSystem.IsWindows();
         foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
             if (string.IsNullOrWhiteSpace(dir)) continue;
             try
             {
-                var full = Path.Combine(dir, name + ".exe");
-                if (File.Exists(full)) return full;
+                // On Windows an extension is normally required; on Unix the
+                // binary is a plain file with no extension.
+                var candidates = hasExe
+                    ? new[] { name + ".exe", name }
+                    : new[] { name, name + ".exe" };
+                foreach (var candidate in candidates)
+                {
+                    var full = Path.Combine(dir, candidate);
+                    if (File.Exists(full)) return full;
+                }
             }
             catch { /* unreadable PATH entry */ }
         }

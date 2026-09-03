@@ -73,7 +73,7 @@ class TestConfidence:
 
 
 class TestNormalize:
-    def test_openai_style_output_is_normalized(self):
+    def test_model_style_output_is_normalized(self):
         data = {
             "patient": {"dob": "05/12/1988", "gender": "female"},
             "encounter": {},

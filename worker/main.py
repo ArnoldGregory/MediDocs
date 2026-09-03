@@ -2,9 +2,9 @@
 MediDocs AI Worker — FastAPI microservice.
 
 Endpoints:
-  GET  /health                -> {status, openai, pinecone}
+  GET  /health                -> {status, groq, pinecone}
   POST /process               -> {document_id, ocr_text, parsed, vector}
-  POST /search                -> semantic search over the local/fallback index
+  POST /search                -> semantic search over the local/index
 
 The .NET BackgroundService POSTs to /process after a clerk uploads a file.
 """
@@ -22,12 +22,6 @@ import vector
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("medidocs-worker")
 
-_openai_client = None
-if config.has_openai():
-    from openai import OpenAI
-
-    _openai_client = OpenAI(api_key=config.OPENAI_API_KEY)
-
 app = FastAPI(title="MediDocs AI Worker", version="1.0.0")
 
 
@@ -44,7 +38,7 @@ class SearchRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "openai": config.has_openai(), "pinecone": config.has_pinecone()}
+    return {"status": "ok", "groq": config.has_groq(), "pinecone": config.has_pinecone()}
 
 
 @app.post("/process")
@@ -55,8 +49,7 @@ def process(req: ProcessRequest):
         raise HTTPException(status_code=404, detail=f"File not found: {req.file_path}")
 
     try:
-        raw_text = ocr.extract_text(req.file_path, openai_client=_openai_client,
-                                    model=config.OPENAI_MODEL, logger=logger)
+        raw_text = ocr.extract_text(req.file_path, model=config.GROQ_VISION_MODEL, logger=logger)
     except Exception as e:  # noqa: BLE001
         logger.exception("OCR failed")
         return {
@@ -68,8 +61,7 @@ def process(req: ProcessRequest):
             "vector": None,
         }
 
-    parsed = file_parser.parse_with_openai(raw_text, openai_client=_openai_client,
-                                           model=config.OPENAI_MODEL, logger=logger)
+    parsed = file_parser.parse_with_groq(raw_text, model=config.GROQ_MODEL, logger=logger)
     confidence = file_parser.confidence_of(parsed)
 
     metadata = {
@@ -80,7 +72,7 @@ def process(req: ProcessRequest):
         "symptoms": parsed["encounter"].get("symptoms") or "",
     }
     try:
-        vec = vector.upsert(str(req.document_id), raw_text, metadata, openai_client=_openai_client)
+        vec = vector.upsert(str(req.document_id), raw_text, metadata)
     except Exception as e:  # noqa: BLE001
         logger.exception("Vector upsert failed")
         vec = {"vector_id": str(req.document_id), "engine": "error", "error": str(e)}
@@ -100,7 +92,7 @@ def process(req: ProcessRequest):
 def search(req: SearchRequest):
     if not req.query.strip():
         return {"results": []}
-    results = vector.search(req.query, req.top_k, openai_client=_openai_client)
+    results = vector.search(req.query, req.top_k)
     return {"results": results}
 
 

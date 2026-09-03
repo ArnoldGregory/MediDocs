@@ -24,14 +24,14 @@ class TestPdfExtraction:
             import pytest
 
             pytest.skip("sample PDF not present")
-        text = ocr.extract_text(sample, openai_client=None)
+        text = ocr.extract_text(sample, client=None)
         assert text.strip(), "expected some extracted text"
         assert "jane" in text.lower() or "wanjiku" in text.lower()
 
 
 class TestImageFallback:
     def test_image_without_vision_returns_placeholder(self, tmp_path):
-        # 1x1 PNG; without an OpenAI client the flow returns a placeholder.
+        # 1x1 PNG; without a Groq client the flow returns a placeholder.
         png = tmp_path / "tiny.png"
         png.write_bytes(
             bytes.fromhex(
@@ -40,6 +40,6 @@ class TestImageFallback:
                 "00049454e44ae426082"
             )
         )
-        text = ocr.extract_text(str(png), openai_client=None)
+        text = ocr.extract_text(str(png), client=None)
         assert "trancribe" not in text  # not a real transcription
         assert text  # placeholder text present

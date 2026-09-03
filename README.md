@@ -24,10 +24,10 @@ Built as a microservices-style full-stack portfolio project.
 
 - **Frontend** — React 18 + Vite 5 + Tailwind 3 (`:3000`). Pages: Login, Upload, Audit dashboard, Semantic Search, Patients.
 - **Backend** — ASP.NET Core (`:5000`), **pure ADO.NET** (MySqlConnector + `DBHandler`, no EF), RizikiAPI-style response envelope `{success, message, action, data}`. A `BackgroundService` orchestrates the queue: poll pending documents → call the Python worker → persist results.
-- **Worker** — Python FastAPI microservice (`:8010`). Does OCR (PyMuPDF), AI entity extraction (OpenAI), and vector upsert (Pinecone). Ships with fully offline fallbacks so the whole pipeline runs without API keys.
+- **Worker** — Python FastAPI microservice (`:8010`). Does OCR (PyMuPDF), AI entity extraction (Groq), and vector upsert (Pinecone). Ships with fully offline fallbacks so the whole pipeline runs without API keys.
 - **Database** — MySQL 8. Tables: `patients`, `encounters`, `documents`, `audit_trail`.
 
-The **.NET backend orchestrates** the pipeline; the **Python worker owns OCR/AI/vectors** — the microservice boundary. AI keys (OpenAI / Pinecone) are optional: without them the worker falls back to a local regex parser and a deterministic hash-based local vector index, so the demo works end-to-end offline.
+The **.NET backend orchestrates** the pipeline; the **Python worker owns OCR/AI/vectors** — the microservice boundary. AI keys (Groq / Pinecone) are optional: without them the worker falls back to a local regex parser and a deterministic hash-based local vector index, so the demo works end-to-end offline. Groq has no embedding API, so vectors are always produced locally.
 
 ## Project layout
 
@@ -81,7 +81,7 @@ Cookie-cutter `appsettings.json` keeps a `CHANGE_ME_IN_DEVELOPMENT` placeholder 
 ```bash
 cd worker
 pip install -r requirements.txt
-# optional: copy .env.example to .env and add OPENAI_API_KEY / PINECONE_API_KEY
+# optional: copy .env.example to .env and add GROQ_API_KEY / PINECONE_API_KEY
 uvicorn main:app --host 127.0.0.1 --port 8010
 ```
 

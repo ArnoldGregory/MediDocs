@@ -2,7 +2,7 @@
 Structured extraction: turns raw OCR text into a JSON object matching the
 MediDocs relational schema (patients / encounters).
 
-Preferred route: OpenAI gpt-4o-mini with a strict JSON schema.
+Preferred route: Groq (llama-3.3) with a strict JSON schema.
 Fallback route: deterministic local regex/heuristic parsing so the pipeline
 runs offline with no API key.
 """
@@ -46,8 +46,16 @@ def _parse_dob(raw: str) -> str | None:
     return None
 
 
-def parse_with_openai(text: str, openai_client=None, model: str = "gpt-4o-mini", logger=None) -> dict:
-    if openai_client is None:
+def parse_with_groq(text: str, client=None, model: str | None = None, logger=None) -> dict:
+    """Extract structured data using Groq JSON mode; falls back to local parsing."""
+    try:
+        import provider
+    except Exception as e:  # noqa: BLE001
+        if logger:
+            logger.error(f"Provider import failed, falling back to local: {e}")
+        return parse_locally(text)
+
+    if not provider.config.has_groq():
         return parse_locally(text)
 
     system = (
@@ -56,8 +64,8 @@ def parse_with_openai(text: str, openai_client=None, model: str = "gpt-4o-mini",
         + SCHEMA
     )
     try:
-        resp = openai_client.chat.completions.create(
-            model=model,
+        resp = provider.client().chat.completions.create(
+            model=model or provider.config.GROQ_MODEL,
             response_format={"type": "json_object"},
             messages=[
                 {"role": "system", "content": system},
@@ -71,7 +79,7 @@ def parse_with_openai(text: str, openai_client=None, model: str = "gpt-4o-mini",
         return _normalize(data)
     except Exception as e:  # noqa: BLE001
         if logger:
-            logger.error(f"OpenAI parse failed, falling back to local: {e}")
+            logger.error(f"Groq parse failed, falling back to local: {e}")
         return parse_locally(text)
 
 
