@@ -41,7 +41,7 @@ services:
     container_name: medidocs-worker
     restart: unless-stopped
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       PINECONE_API_KEY: ${PINECONE_API_KEY:-}
     ports:
       - "8010:8010"
